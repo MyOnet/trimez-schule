@@ -111,7 +111,7 @@ function FensterBruecke({ kurz }) {
       if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) {
         e.preventDefault();
         const onyx = window.top.rescoolOnyx;
-        if (onyx) onyx.browser(u.href).catch(() => {}); else window.open(u.href, "_blank", "noopener");
+        if (onyx && typeof onyx.browser === "function") onyx.browser(u.href).catch(() => {}); else window.open(u.href, "_blank", "noopener");
         return;
       }
       if (u.origin !== location.origin || !(u.pathname === basis || u.pathname.startsWith(basis + "/"))) return;

@@ -69,7 +69,8 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
   const handy = useHandy();
   const gr = useFenstergroesse();
   // In der RESCOOL-App: «Onyx» öffnet den Browser der App (statt der Seite «Lernumgebung»)
-  const onyx = typeof window !== "undefined" ? window.rescoolOnyx : null;
+  // (ältere Versionen der App haben noch keinen eigenen Desktop-Modus: dort bleibt «Lernumgebung» wie bisher)
+  const onyx = typeof window !== "undefined" && window.rescoolOnyx && typeof window.rescoolOnyx.browser === "function" ? window.rescoolOnyx : null;
   const apps = useMemo(() => {
     const a = appsFuer(ich, rechte);
     if (!onyx) return a;
