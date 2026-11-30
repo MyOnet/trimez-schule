@@ -6,3 +6,4 @@ dist
 daten/
 lernumgebung-test/
 apps/lernumgebung/target/
+_to_delete/

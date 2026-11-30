@@ -1,9 +1,14 @@
-// trimez. Lernumgebung
-// Ein Vollbild-Fenster, das nur trimez. zeigt. Alle Anfragen gehen über ein eigenes Protokoll durch diese App an den Server;
+// RESCOOL für die Laptops der Schülerinnen und Schüler. Eine App, zwei Modi:
+//  - normal (ohne Argument): Onyx, der Browser-Teil von RESCOOL (browser.rs). Frei surfen, in der Lektion nur freigegebene Seiten.
+//  - gesperrt («--gesperrt», von RESCOOL bei Prüfungen oder Lektionen mit Sperre gestartet): die bisherige Lernumgebung, unverändert.
+//    Nach dem Beenden öffnet sich wieder der normale Modus.
+//
+// Gesperrter Modus: Ein Vollbild-Fenster, das nur trimez. zeigt. Alle Anfragen gehen über ein eigenes Protokoll durch diese App an den Server;
 // dabei wird jede Anfrage unterschrieben (Nachweis, dass sie aus einer echten, gesperrten Lernumgebung kommt).
 // Erlaubte Seiten (z. B. Duden) öffnen in einem zweiten Fenster, alles andere wird blockiert.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser;
 mod onenote;
 mod proxy;
 mod sperre;
@@ -15,6 +20,19 @@ use lernumgebung_kern::{freigabe, konfig::Konfig};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Argument für den gesperrten Modus (Prüfung, Lektion mit Sperre)
+pub const GESPERRT: &str = "--gesperrt";
+
+/// Den normalen Modus (Onyx) wieder öffnen, nach dem Ende des gesperrten Modus
+pub fn normal_starten() {
+    if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).spawn(); }
+}
+
+/// Läuft dieser Prozess als App auf dem eigenen Desktop (Windows)? Dann öffnet der Aufseher danach den normalen Modus.
+fn hat_aufseher() -> bool {
+    #[cfg(windows)] { sperre::desktop::aufseher().is_some() }
+    #[cfg(not(windows))] { false }
+}
 /// Nur wenn die App selbst beendet (lu_beenden, Notausgang), darf sie sich schliessen. Alt+F4, Schliessen-Knopf,
 /// Abmelde-Anfragen anderer Programme usw. werden verweigert – unabhängig davon, ob der Tastatur-Hook greift.
 pub static BEENDEN_ERLAUBT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -33,7 +51,7 @@ pub fn server() -> String {
         if !s.is_empty() { return s.clone(); }
     }
     let gelesen = server_datei().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.trim().trim_end_matches('/').to_string()).filter(|t| t.starts_with("http"));
-    let s = gelesen.unwrap_or_else(|| "http://localhost:5180".into());
+    let s = gelesen.unwrap_or_else(|| "https://test.rescool.ch".into());
     *SERVER_ADRESSE.write().unwrap() = s.clone();
     s
 }
@@ -232,6 +250,7 @@ fn lu_beenden(app: tauri::AppHandle, zustand: tauri::State<Zustand>) -> Result<(
     zustand.sperre.deaktivieren();
     #[cfg(windows)] sperre::desktop::zurueck();
     BEENDEN_ERLAUBT.store(true, Ordering::SeqCst);
+    if !hat_aufseher() { normal_starten(); }
     app.exit(0);
     Ok(())
 }
@@ -244,6 +263,7 @@ fn lu_notausgang(app: tauri::AppHandle, zustand: tauri::State<Zustand>) -> Resul
     zustand.sperre.deaktivieren();
     #[cfg(windows)] sperre::desktop::zurueck();
     BEENDEN_ERLAUBT.store(true, Ordering::SeqCst);
+    if !hat_aufseher() { normal_starten(); }
     app.exit(0);
     Ok(())
 }
@@ -285,9 +305,12 @@ fn main() {
     // Noch auf dem normalen Desktop: OneNote-Export im Hintergrund auffrischen, wenn nötig
     #[cfg(windows)]
     if sperre::desktop::aufseher().is_none() { onenote::beim_start(); }
-    // Windows: zuerst auf einen eigenen Desktop wechseln (diese Instanz bleibt als unsichtbarer Aufseher zurück)
+    // Normaler Modus (Onyx): ohne «--gesperrt» und nicht als App auf dem eigenen Desktop
+    if !std::env::args().any(|a| a == GESPERRT) && !hat_aufseher() { browser::starten(tauri::generate_context!()); return; }
+    // Windows: zuerst auf einen eigenen Desktop wechseln (diese Instanz bleibt als unsichtbarer Aufseher zurück).
+    // Endet der gesperrte Modus, schaltet der Aufseher zurück und öffnet wieder den normalen Modus.
     #[cfg(windows)]
-    if let Some(code) = sperre::desktop::als_aufseher_starten() { std::process::exit(code); }
+    if let Some(code) = sperre::desktop::als_aufseher_starten() { normal_starten(); std::process::exit(code); }
     let schluessel = schluessel();
     let client = reqwest::Client::builder()
         .cookie_store(true)

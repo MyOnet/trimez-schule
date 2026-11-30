@@ -145,7 +145,7 @@ function Bereich() {
 // In der Lernumgebung: Die laufende Lektion gilt auf jeder Seite, nicht erst auf der Lektionsseite.
 // Der regelmässige Abruf liefert der App die erlaubten Seiten (und meldet der Lehrperson, dass man dabei ist).
 // Endet die Lektion, holt ein letzter Abruf «beendet», damit die App die Seiten wieder sperrt.
-// Im Schulbrowser Onyx gilt dasselbe: Läuft eine Lektion, meldet die Seite Fach und freigegebene Seiten an Onyx.
+// Im normalen Modus der RESCOOL-App (Onyx) gilt dasselbe: Läuft eine Lektion, meldet die Seite Fach und freigegebene Seiten.
 function LektionImHintergrund({ kurz }) {
   const lu = typeof window !== "undefined" ? window.trimezLernumgebung : undefined;
   const onyx = typeof window !== "undefined" ? window.rescoolOnyx : undefined;
@@ -153,7 +153,7 @@ function LektionImHintergrund({ kurz }) {
   const [l, setL] = useState(null);
   useEffect(() => {
     if (!lu && !onyx) return;
-    let aus = false, letzte = null;
+    let aus = false, letzte = null, uebergeben = null;
     const pruefen = async () => {
       try {
         const d = await api("/api/meine-lektionen");
@@ -161,13 +161,16 @@ function LektionImHintergrund({ kurz }) {
         if (aus) return;
         setL(jetzt);
         // Auf einer Lektionsseite fragt die Seite selbst ab; sonst würden zwei Lektionen abwechselnd die erlaubten Seiten setzen
-        if (lu) {
-          if (jetzt && !/\/lektion\/[0-9a-f-]{36}/.test(location.pathname)) await api(`/api/lektionen/${jetzt.id}?puls=1&sichtbar=${document.hasFocus() ? 1 : 0}`);
-          if (!jetzt && letzte) await api(`/api/lektionen/${letzte}`);
-        }
+        // Ausserhalb der Lektionsseite meldet dieser Abruf der Lehrperson, dass man dabei ist (Lernumgebung und Onyx)
+        const aufLektion = /\/lektion\/[0-9a-f-]{36}/.test(location.pathname);
+        let x = null;
+        if (jetzt) x = await api(`/api/lektionen/${jetzt.id}${aufLektion ? "" : `?puls=1&sichtbar=${document.hasFocus() ? 1 : 0}`}`);
+        if (lu && !jetzt && letzte) await api(`/api/lektionen/${letzte}`);
         if (onyx) {
-          const x = jetzt ? await api(`/api/lektionen/${jetzt.id}`) : null;
-          await onyx.modus(x && !x.beendet ? { art: "lektion", fach: jetzt.fach, seiten: (x.seiten || []).map((s) => s.url) } : { art: "frei" }).catch(() => {});
+          const laeuft = x && !x.beendet;
+          await onyx.modus(laeuft ? { art: "lektion", fach: jetzt.fach, seiten: (x.seiten || []).map((s) => s.url) } : { art: "frei" }).catch(() => {});
+          // Verlangt die Lehrperson die Sperre, wechselt die App in den gesperrten Modus (einmal pro Lektion)
+          if (laeuft && x.lernumgebung && x.lernumgebung.pflicht && uebergeben !== jetzt.id) { uebergeben = jetzt.id; onyx.pruefung().catch(() => {}); }
         }
         letzte = jetzt ? jetzt.id : null;
       } catch { /* nächster Versuch in ein paar Sekunden */ }

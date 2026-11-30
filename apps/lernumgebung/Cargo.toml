@@ -1,7 +1,7 @@
 # trimez. Lernumgebung: App für Prüfungen auf den Laptops der Schülerinnen und Schüler (Windows, macOS)
-# onyx: RESCOOL Onyx, der Schulbrowser (übergibt Prüfungen an die Lernumgebung)
+# app: normaler Modus (Onyx, der Browser-Teil von RESCOOL) und gesperrter Modus (Prüfungen) in einer App
 [workspace]
-members = ["kern", "app", "onyx"]
+members = ["kern", "app"]
 resolver = "2"
 
 [workspace.package]
