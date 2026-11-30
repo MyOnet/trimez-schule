@@ -25,7 +25,7 @@
 .sheaf-portal :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sheaf .scroll,
 .sheaf-portal .scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
-.sheaf .nb-app,
+.sheaf.nb-app, .sheaf .nb-app,
 .sheaf-portal .nb-app { display: grid; grid-template-rows: auto 1fr; height: 100vh; overflow: hidden; }
 .sheaf .top,
 .sheaf-portal .top { background: var(--rail); border-bottom: 1px solid var(--line); position: relative; z-index: 20; }

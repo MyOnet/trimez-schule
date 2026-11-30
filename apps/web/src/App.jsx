@@ -41,7 +41,11 @@ import Ablage, { Laufwerk } from "./seiten/Ablage.jsx";
 import Zeugnisse from "./seiten/Zeugnisse.jsx";
 import Matura, { MaturaDetail } from "./seiten/Matura.jsx";
 import Eltern from "./seiten/Eltern.jsx";
+import Pulse, { PulseLink } from "./seiten/pulse/Pulse.jsx";
+import Luma, { Stapel as LumaStapel, Lernen as LumaLernen, Plan as LumaPlan } from "./seiten/luma/Luma.jsx";
 import { lazy, Suspense } from "react";
+import Desktop from "./desktop/Desktop.jsx";
+import { appIdVon } from "./desktop/apps.js";
 const Notizbuecher = lazy(() => import("./notizbuch/Notizbuecher.jsx"));
 const NotizbuchSeite = lazy(() => import("./notizbuch/Notizbuch.jsx"));
 const Spaeter = ({ children }) => <Suspense fallback={<p className="leise">Wird geladen …</p>}>{children}</Suspense>;
@@ -56,97 +60,78 @@ function Bereich() {
   const ort = useLocation();
   const [ich, setIch] = useState(undefined);
   const [rechte, setRechte] = useState({});
-  const [menu, setMenu] = useState(false);
   const laden = async () => {
     try { const d = await api("/api/ich"); setIch(d); setRechte(await api("/api/rechte")); }
     catch (e) { if (e.status === 401) nav(`/s/${kurz}/anmelden`, { replace: true }); else setIch(null); }
   };
   useEffect(() => { laden(); }, [kurz]);
-  useEffect(() => setMenu(false), [ort.pathname]);
   if (ich === undefined) return <p className="leise" style={{ padding: 32 }}>Wird geladen …</p>;
   if (ich === null) return <div className="haupt"><div className="hinweis fehler">Der Server ist gerade nicht erreichbar. Bitte Seite neu laden.</div></div>;
   if (ich.schule.kurzname !== kurz) return <Navigate to={`/s/${ich.schule.kurzname}/`} replace />;
   if (ich.zweiterFaktor.einrichtenPflicht && !ort.pathname.endsWith("/zweiter-faktor")) return <Navigate to={`/s/${kurz}/zweiter-faktor`} replace />;
 
-  const b = `/s/${kurz}`;
-  const L = (to, text, Sym, end) => <NavLink className="nav-link" to={to} end={end}><Sym />{text}</NavLink>;
-  const abmelden = async () => { await api("/api/abmelden", { methode: "POST" }).catch(() => {}); nav(`/s/${kurz}/anmelden`); };
-  const verwalten = rechte["klasse.verwalten"];
-  const schueler = ich.rollen.includes("schueler") && ich.rollen.length === 1;
-  const nurEltern = ich.rollen.includes("eltern") && ich.rollen.length === 1;
-  const voll = /\/notizbuch\/[0-9a-f-]{36}/.test(ort.pathname);
-  const eingebettet = new URLSearchParams(ort.search).get("eingebettet") === "1";
+  const abmelden = async () => { await api("/api/abmelden", { methode: "POST" }).catch(() => {}); location.assign(`/s/${kurz}/anmelden`); };
+  const ctx = { ...ich, rechte, neu: laden };
+  const voll = /\/notizbuch\/[0-9a-f-]{36}/.test(ort.pathname) || /\/pulse(\/|$)/.test(ort.pathname);
   const breit = /\/(noten|umwandlung\/[^/]+)$/.test(ort.pathname) || /\/pruefungen\/[^/]+(\/(aufsicht|korrektur))?$/.test(ort.pathname);
-  if (eingebettet) return <IchCtx.Provider value={{ ...ich, rechte, neu: laden }}><main className="haupt voll eingebettet"><Outlet /></main></IchCtx.Provider>;
-  return (
-    <IchCtx.Provider value={{ ...ich, rechte, neu: laden }}>
-      <div className="mobil-kopf">
-        <button className="knopf leise-knopf" aria-label="Menü öffnen" aria-expanded={menu} onClick={() => setMenu(!menu)}><Symbol.menu /></button>
-        <b>{ich.schule.name.replace(/ \(Testschule\)$/, "")}</b>
-      </div>
-      {menu && <div className="nav-schleier" onClick={() => setMenu(false)} aria-hidden="true" />}
-      <div className="geruest">
-        <nav className={"tafel" + (menu ? " offen" : "")} aria-label="Hauptnavigation">
-          <div className="marke"><Wortmarke /><span className="schule-name">{ich.schule.name.replace(/ \(Testschule\)$/, "")}</span></div>
-          {!ich.zweiterFaktor.einrichtenPflicht && <>
-            {L(`${b}/`, N.start, Symbol.start, true)}
-            <Glocke kurz={kurz} />
-            {nurEltern ? <>
-              {L(`${b}/kalender`, "Kalender", Symbol.kalender)}
-              {rechte.matura && L(`${b}/matura`, "Maturaarbeit", Symbol.matura)}
-            </> : schueler ? <>
-              {L(`${b}/kalender`, "Kalender", Symbol.kalender)}
-              {L(`${b}/auftraege`, "Aufträge", Symbol.auftrag)}
-              {L(`${b}/raum`, "Klassenräume", Symbol.raum)}
-              {L(`${b}/notizbuch`, "Notizbücher", Symbol.notizbuch)}
-              {L(`${b}/material`, "Material", Symbol.material)}
-              {L(`${b}/formulare`, "Formulare", Symbol.formular)}
-              {L(`${b}/ablage`, "Ablage", Symbol.ablage)}
-              {L(`${b}/meine-noten`, "Meine Noten", Symbol.noten)}
-              {L(`${b}/absenzen`, "Absenzen", Symbol.absenz)}
-              {rechte.matura && L(`${b}/matura`, "Maturaarbeit", Symbol.matura)}
-              {L(`${b}/lernumgebung`, "Lernumgebung", Symbol.unterricht)}
-            </> : <>
-              {L(`${b}/kalender`, "Kalender", Symbol.kalender)}
-              {ich.unterrichtet && L(`${b}/auftraege`, "Aufträge", Symbol.auftrag)}
-              {ich.unterrichtet && L(`${b}/raum`, "Klassenräume", Symbol.raum)}
-              {ich.unterrichtet && L(`${b}/notizbuch`, "Notizbücher", Symbol.notizbuch)}
-              {rechte["material.erstellen"] && L(`${b}/material`, "Material", Symbol.material)}
-              {rechte["pruefung.verwalten"] && L(`${b}/pruefungen`, "Prüfungen", Symbol.pruefung)}
-              {rechte["formular.verwalten"] && L(`${b}/formulare`, "Formulare", Symbol.formular)}
-              {L(`${b}/ablage`, "Ablage", Symbol.ablage)}
-              {(ich.unterrichtet || rechte.absenzen) && L(`${b}/absenzen`, "Absenzen", Symbol.absenz)}
-              {L(`${b}/klassen`, N.klassen, Symbol.klasse)}
-              {L(`${b}/unterricht`, ich.rechte?.["unterricht.verwalten"] || verwalten ? N.unterricht : "Mein Unterricht", Symbol.unterricht)}
-              {rechte.zeugnisse && L(`${b}/zeugnisse`, "Zeugnisse", Symbol.zeugnis)}
-              {rechte.matura && L(`${b}/matura`, "Maturaarbeiten", Symbol.matura)}
-            </>}
-            {verwalten && <>
-              <div className="nav-gruppe">Verwaltung</div>
-              {L(`${b}/personen`, N.personen, Symbol.person)}
-              {L(`${b}/faecher`, N.faecher, Symbol.fach)}
-              {L(`${b}/schuljahre`, N.schuljahre, Symbol.jahr)}
-              {L(`${b}/import`, N.import, Symbol.import)}
-            </>}
-            {rechte["protokoll.lesen"] && L(`${b}/protokoll`, N.protokoll, Symbol.protokoll)}
-          </>}
-          <div className="tafel-fuss">
-            <div className="ich"><span className="avatar" aria-hidden="true">{initialen(ich.person)}</span><div><b>{ich.person.vorname} {ich.person.nachname}</b><span>{ich.rollen.map((r) => TEXTE.rollen[r]).join(", ")}</span></div></div>
-            {L(`${b}/konto`, N.konto, Symbol.konto)}
-            <button className="nav-link" onClick={abmelden}><Symbol.aus />{N.abmelden}</button>
-          </div>
-        </nav>
-        <main className={"haupt" + (breit ? " breit" : "") + (voll ? " voll" : "")} id="inhalt">{schueler && <LektionImHintergrund kurz={kurz} />}<Outlet /></main>
-      </div>
-    </IchCtx.Provider>
-  );
+  // Seite in einem Fenster des Desktops (oder eingebettet, z. B. Notizbuch in der Prüfung): nur der Inhalt
+  if (IM_FENSTER || new URLSearchParams(ort.search).get("eingebettet") === "1") return <IchCtx.Provider value={ctx}>
+    {IM_FENSTER && <FensterBruecke kurz={kurz} />}
+    <main className={"haupt fenster-seite" + (breit ? " breit" : "") + (voll || !IM_FENSTER ? " voll" : "") + (IM_FENSTER ? "" : " eingebettet")} id="inhalt"><Outlet /></main>
+  </IchCtx.Provider>;
+  // Zweiter Faktor muss zuerst eingerichtet werden: nur diese Seite
+  if (ich.zweiterFaktor.einrichtenPflicht) return <IchCtx.Provider value={ctx}><main className="haupt" id="inhalt"><Outlet /></main></IchCtx.Provider>;
+  const schueler = ich.rollen.includes("schueler") && ich.rollen.length === 1;
+  const rel = ort.pathname.slice(`/s/${kurz}`.length) || "/";
+  return <IchCtx.Provider value={ctx}>
+    <Desktop ich={ich} rechte={rechte} kurz={kurz} startPfad={rel + ort.search} abmelden={abmelden} Lektion={schueler ? LektionImHintergrund : null} />
+  </IchCtx.Provider>;
+}
+
+// Läuft diese Seite in einem Fenster des RESCOOL-Desktops?
+const IM_FENSTER = typeof window !== "undefined" && window.self !== window.top && /^rescool-fenster/.test(window.name);
+
+// Verbindung eines Fensters zum Desktop: Adresse melden, Links zu anderen Apps dort öffnen, Klicks holen das Fenster nach vorn.
+function FensterBruecke({ kurz }) {
+  const ort = useLocation();
+  const nav = useNavigate();
+  const basis = `/s/${kurz}`;
+  const sende = ({ art, ...d }) => window.parent.postMessage({ rescool: art, ...d }, location.origin);
+  useEffect(() => { sende({ art: "pfad", pfad: (ort.pathname.slice(basis.length) || "/") + ort.search }); }, [ort.pathname, ort.search]);
+  useEffect(() => {
+    const an = (e) => { if (e.source === window.parent && e.origin === location.origin && e.data?.rescool === "gehe") nav(basis + e.data.pfad); };
+    const fokus = () => sende({ art: "fokus" });
+    const klick = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest && e.target.closest("a[href]");
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || !(u.pathname === basis || u.pathname.startsWith(basis + "/"))) return;
+      const ziel = (u.pathname.slice(basis.length) || "/") + u.search;
+      const hier = location.pathname.slice(basis.length) || "/";
+      if (/^\/(pruefung|anmelden)(\/|$)/.test(ziel) || appIdVon(ziel) !== appIdVon(hier)) { e.preventDefault(); sende({ art: "oeffnen", pfad: ziel }); }
+    };
+    const ereignisse = ["rescool-pulse", "rescool-mitteilungen"];
+    const weiter = ereignisse.map((name) => { const f = () => sende({ art: "event", name }); addEventListener(name, f); return [name, f]; });
+    addEventListener("message", an); addEventListener("pointerdown", fokus, true); addEventListener("focusin", fokus);
+    document.addEventListener("click", klick, true);
+    return () => { removeEventListener("message", an); removeEventListener("pointerdown", fokus, true); removeEventListener("focusin", fokus); document.removeEventListener("click", klick, true); weiter.forEach(([n, f]) => removeEventListener(n, f)); };
+  }, [kurz]);
+  return null;
+}
+
+// Prüfung und Anmeldung gehören nie in ein Fenster: ganze Seite übernehmen
+function RahmenWaechter() {
+  const ort = useLocation();
+  useEffect(() => { if (IM_FENSTER && (/\/anmelden$|\/pruefung\//.test(ort.pathname) || !ort.pathname.startsWith("/s/"))) window.top.location.href = location.href; }, [ort.pathname]);
+  return null;
 }
 
 // In der Lernumgebung: Die laufende Lektion gilt auf jeder Seite, nicht erst auf der Lektionsseite.
 // Der regelmässige Abruf liefert der App die erlaubten Seiten (und meldet der Lehrperson, dass man dabei ist).
 // Endet die Lektion, holt ein letzter Abruf «beendet», damit die App die Seiten wieder sperrt.
 // Im normalen Modus der RESCOOL-App (Onyx) gilt dasselbe: Läuft eine Lektion, meldet die Seite Fach und freigegebene Seiten.
-function LektionImHintergrund({ kurz }) {
+function LektionImHintergrund({ oeffnen }) {
   const lu = typeof window !== "undefined" ? window.trimezLernumgebung : undefined;
   const onyx = typeof window !== "undefined" ? window.rescoolOnyx : undefined;
   const ort = useLocation();
@@ -178,8 +163,8 @@ function LektionImHintergrund({ kurz }) {
     pruefen(); const t = setInterval(pruefen, 5000);
     return () => { aus = true; clearInterval(t); };
   }, []);
-  if ((!lu && !onyx) || !l || ort.pathname.includes(`/lektion/${l.id}`)) return null;
-  return <Link className="lektion-leiste" to={`/s/${kurz}/lektion/${l.id}`}><b>Lektion läuft: {l.fach} bei {l.lp_vorname} {l.lp_nachname}</b><span>Zur Lektion</span></Link>;
+  if ((!lu && !onyx) || !l) return null;
+  return <button className="ml-lektion" onClick={() => oeffnen(`/lektion/${l.id}`)} title={`Lektion läuft: ${l.fach} bei ${l.lp_vorname} ${l.lp_nachname}`}><i aria-hidden="true" />{l.fach} läuft</button>;
 }
 
 // In der Lernumgebung: erlaubte Seiten als Tabs. Die App zeigt die fremde Seite unter dieser Leiste an,
@@ -220,8 +205,9 @@ export default function App() {
   return (
     <MeldungAnbieter>
       <BrowserRouter>
-        <LernumgebungTabs />
-        <LernumgebungSchliessen />
+        <RahmenWaechter />
+        {!IM_FENSTER && <LernumgebungTabs />}
+        {!IM_FENSTER && <LernumgebungSchliessen />}
         <Routes>
           <Route path="/" element={<Start />} />
           <Route path="/s/:kurz/anmelden" element={<Anmelden />} />
@@ -245,6 +231,12 @@ export default function App() {
             <Route path="matura" element={<Matura />} />
             <Route path="matura/:id" element={<MaturaDetail />} />
             <Route path="eltern" element={<Eltern />} />
+            <Route path="pulse" element={<Pulse />} />
+            <Route path="pulse/:gid" element={<Pulse />} />
+            <Route path="luma" element={<Luma />} />
+            <Route path="luma/stapel/:sid" element={<LumaStapel />} />
+            <Route path="luma/stapel/:sid/lernen" element={<LumaLernen />} />
+            <Route path="luma/plan/:pid" element={<LumaPlan />} />
             <Route path="zweiter-faktor" element={<ZweiterFaktor />} />
             <Route path="schuljahre" element={<Schuljahre />} />
             <Route path="faecher" element={<Faecher />} />

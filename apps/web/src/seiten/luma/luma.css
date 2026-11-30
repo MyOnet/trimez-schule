@@ -1,0 +1,180 @@
+/* LUMA: Lernplattform in RESCOOL. Gleiche Farben und Schriften wie RESCOOL; das Licht (Gelb) zeigt, was heute dran ist. */
+.luma { --luma-licht: var(--gelb); max-width: 1120px; }
+.luma h1, .luma h2 { font-family: var(--titel); letter-spacing: -.02em; }
+.luma h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.luma-block { margin-top: 36px; }
+
+.luma-zeichen { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--kreide, #141B2D); color: var(--luma-licht); }
+.luma-zeichen svg { width: 18px; height: 18px; }
+.luma-zeichen.gross { width: 64px; height: 64px; border-radius: 20px; }
+.luma-zeichen.gross svg { width: 40px; height: 40px; }
+@media (prefers-color-scheme: dark) { :root:not([data-thema="hell"]) .luma-zeichen { background: #0B0F19; } }
+
+/* Kopf */
+.luma-kopf { position: relative; margin-bottom: 22px; }
+.luma-marke { display: inline-flex; align-items: center; gap: 9px; font: 800 .85rem var(--titel); letter-spacing: .12em; color: var(--text2); margin-bottom: 10px; }
+.luma-kopf h1 { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.05; margin: 0; }
+.luma-kopf p { color: var(--text2); margin: 10px 0 0; max-width: 60ch; }
+
+/* Heute */
+.luma-heute { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+.luma-jetzt { position: relative; overflow: hidden; border-radius: 22px; padding: 26px 28px; color: #fff; background: #141B2D; box-shadow: var(--schatten2); }
+.luma-jetzt::before { content: ""; position: absolute; right: -80px; top: -110px; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,219,61,.55), rgba(255,219,61,0)); pointer-events: none; }
+.luma-jetzt > * { position: relative; }
+.gross-zahl { font: 800 4.2rem/1 var(--titel); letter-spacing: -.04em; display: flex; align-items: baseline; gap: 12px; }
+.gross-zahl small { font: 700 1rem var(--titel); letter-spacing: 0; color: rgba(255,255,255,.72); }
+.luma-jetzt p { color: rgba(255,255,255,.78); margin: 10px 0 18px; max-width: 42ch; }
+.knopf.luma-los { background: var(--luma-licht); border-color: var(--luma-licht); color: #141B2D; min-height: 50px; padding: 0 22px; border-radius: 14px; font-size: 1rem; gap: 12px; }
+.knopf.luma-los:hover { background: #FFE566; border-color: #FFE566; }
+.luma-los .leise-text { font-weight: 600; opacity: .7; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.luma-serie { border-radius: 22px; padding: 22px 24px; background: var(--flaeche); border: 1px solid var(--linie); box-shadow: var(--schatten); display: flex; flex-direction: column; gap: 14px; }
+.serie-zahl { font: 800 2.2rem/1 var(--titel); letter-spacing: -.03em; }
+.luma-wochen { display: grid; grid-template-columns: repeat(14, 1fr); gap: 5px; }
+.luma-wochen i { aspect-ratio: 1; border-radius: 5px; background: var(--flaeche3); }
+.luma-wochen i.s1 { background: color-mix(in srgb, var(--gruen) 25%, var(--flaeche3)); }
+.luma-wochen i.s2 { background: color-mix(in srgb, var(--gruen) 50%, var(--flaeche3)); }
+.luma-wochen i.s3 { background: color-mix(in srgb, var(--gruen) 75%, var(--flaeche3)); }
+.luma-wochen i.s4 { background: var(--gruen); }
+.luma-wochen i.heute { box-shadow: 0 0 0 2px var(--flaeche), 0 0 0 4px var(--luma-licht); }
+.luma-legende { display: flex; justify-content: space-between; font-size: .78rem; color: var(--leise); margin-top: -6px; }
+
+/* Prüfungen */
+.luma-pruefungen { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.luma-pruefung { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); box-shadow: var(--schatten); }
+.countdown { width: 58px; height: 58px; border-radius: 14px; display: grid; place-content: center; text-align: center; background: color-mix(in srgb, var(--fach) 14%, var(--flaeche)); color: var(--text); }
+.countdown b { font: 800 1.45rem/1 var(--titel); }
+.countdown span { font-size: .7rem; font-weight: 700; color: var(--text2); }
+.luma-pruefung .was { display: grid; min-width: 0; }
+.luma-pruefung .was b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.luma-pruefung .fach { font-size: .78rem; font-weight: 800; color: color-mix(in srgb, var(--fach) 80%, var(--text)); }
+
+/* Heute im Plan, Pläne */
+.luma-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.luma-schritte, .luma-zeitleiste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.luma-schritte label, .luma-zeitleiste label { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--flaeche); border: 1px solid var(--linie); cursor: pointer; transition: background .15s; }
+.luma-schritte label:hover, .luma-zeitleiste label:hover { background: var(--flaeche2); }
+.luma-schritte input, .luma-zeitleiste input { width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; accent-color: var(--gruen); flex: none; }
+.luma-schritte span { display: grid; }
+.luma-schritte small { color: var(--leise); font-size: .8rem; }
+label.erledigt > span { text-decoration: line-through; color: var(--leise); }
+.luma-plaene { display: grid; gap: 8px; }
+.luma-plan { display: grid; gap: 4px; padding: 12px 14px 14px; border-radius: 12px; background: var(--flaeche); border: 1px solid var(--linie); border-left: 4px solid var(--fach); text-decoration: none; color: inherit; }
+.luma-plan:hover { border-color: var(--linie2); border-left-color: var(--fach); }
+.luma-mini { display: block; height: 6px; border-radius: 3px; background: var(--flaeche3); overflow: hidden; margin-top: 4px; }
+.luma-mini i { display: block; height: 100%; border-radius: 3px; background: var(--gruen); transition: width .4s ease; }
+.luma-mini.gross { height: 8px; max-width: 420px; margin-top: 10px; }
+
+/* Stapel */
+.luma-stapel { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.luma-karte { position: relative; display: grid; gap: 6px; padding: 18px 18px 16px; border-radius: 18px; background: var(--flaeche); border: 1px solid var(--linie); box-shadow: var(--schatten); text-decoration: none; color: inherit; transition: transform .15s, box-shadow .15s; }
+.luma-karte::after { content: ""; position: absolute; inset: 8px 8px auto auto; width: 40%; height: 4px; border-radius: 2px; background: var(--fach); opacity: .7; }
+.luma-karte:hover { transform: translateY(-2px); box-shadow: var(--schatten2); }
+.luma-karte .oben { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+.luma-karte .chips { justify-content: flex-end; padding-top: 16px; }
+.luma-karte .titel { font: 700 1.08rem/1.25 var(--titel); }
+.luma-balken { display: flex; height: 6px; border-radius: 3px; background: var(--flaeche3); overflow: hidden; margin-top: 8px; }
+.luma-balken .sicher { background: var(--n-gut); }
+.luma-balken .lernend { background: var(--luma-licht); }
+
+/* Stapel-Seite */
+.luma-stapelkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 24px; flex-wrap: wrap; margin: 6px 0 22px; }
+.luma-stapelkopf h1 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); margin: 0 0 4px; }
+.luma-titelfeld input { font: 700 1.3rem var(--titel); }
+.luma-stand { display: grid; grid-template-columns: repeat(3, auto) 1fr auto; gap: 8px 26px; align-items: center; padding: 18px 22px; border-radius: 18px; background: var(--flaeche); border: 1px solid var(--linie); box-shadow: var(--schatten); margin-bottom: 22px; }
+.luma-stand .zahl { display: grid; }
+.luma-stand .zahl b { font: 800 1.8rem/1 var(--titel); }
+.luma-stand .zahl span { font-size: .8rem; font-weight: 700; color: var(--leise); }
+.luma-stand .zahl.sicher b { color: var(--n-gut); }
+.luma-stand .zahl.lernend b { color: var(--gelb-text); }
+.luma-stand .luma-balken { height: 10px; border-radius: 5px; margin: 0; }
+.luma-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; border-radius: 16px; overflow: hidden; border: 1px solid var(--linie); background: var(--linie); }
+.luma-liste li { display: grid; grid-template-columns: 70px minmax(140px, 1fr) 2fr; gap: 16px; align-items: baseline; padding: 14px 18px; background: var(--flaeche); }
+.luma-liste span:last-child { color: var(--text2); }
+.punkte { display: inline-flex; gap: 3px; }
+.punkte i { width: 8px; height: 8px; border-radius: 50%; background: var(--flaeche3); box-shadow: inset 0 0 0 1px var(--linie2); }
+.punkte i.an { background: var(--n-gut); box-shadow: none; }
+
+/* Editor */
+.luma-editor { display: grid; gap: 8px; }
+.luma-editor-kopf { display: grid; grid-template-columns: 28px 1fr 1fr 42px; gap: 10px; font-size: .8rem; font-weight: 700; color: var(--leise); padding: 0 2px; }
+.luma-editor-kopf span:first-child { grid-column: 2; }
+.luma-editor-zeile { display: grid; grid-template-columns: 28px 1fr 1fr 42px; gap: 10px; align-items: start; }
+.luma-editor-zeile .nr { padding-top: 12px; text-align: right; color: var(--leise); font-weight: 700; font-size: .85rem; }
+.luma-editor-zeile textarea { min-height: 60px; }
+.luma-editor-zeile.plan { grid-template-columns: 170px 1fr 42px; }
+
+/* Lernrunde */
+.luma-runde { max-width: 760px; margin: 0 auto; }
+.luma-runde-kopf { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.luma-runde-balken { flex: 1; height: 8px; border-radius: 4px; background: var(--flaeche3); overflow: hidden; }
+.luma-runde-balken i { display: block; height: 100%; background: var(--luma-licht); border-radius: 4px; transition: width .35s ease; }
+.luma-runde-titel { text-align: center; color: var(--leise); font-weight: 700; margin: 0 0 14px; }
+.luma-flip { all: unset; box-sizing: border-box; display: block; width: 100%; height: clamp(280px, 46vh, 420px); perspective: 1400px; cursor: pointer; position: relative; }
+.luma-flip:focus-visible { outline: 3px solid var(--fokus); outline-offset: 6px; border-radius: 26px; }
+.luma-flip .seite { position: absolute; inset: 0; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 34px; text-align: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .55s cubic-bezier(.3,1.25,.5,1); box-shadow: var(--schatten2); }
+.luma-flip .vorne { background: var(--flaeche); border: 1px solid var(--linie); }
+.luma-flip .vorne::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; border-radius: 26px 26px 0 0; background: var(--fach); }
+.luma-flip .hinten { background: #141B2D; color: #fff; transform: rotateY(180deg); }
+.luma-flip.offen .vorne { transform: rotateY(-180deg); }
+.luma-flip.offen .hinten { transform: rotateY(0); }
+.luma-flip b { font: 800 clamp(1.7rem, 4vw, 2.6rem)/1.15 var(--titel); letter-spacing: -.02em; max-width: 22ch; }
+.luma-flip small { color: var(--leise); font-size: .85rem; }
+.luma-flip .luma-et { position: absolute; top: 20px; left: 24px; font-size: .78rem; font-weight: 800; color: var(--leise); max-width: calc(100% - 48px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.luma-flip .hinten .luma-et { color: rgba(255,255,255,.55); }
+.luma-flip .antwort { font-size: clamp(1.15rem, 2.4vw, 1.45rem); line-height: 1.5; max-width: 40ch; white-space: pre-wrap; }
+.luma-bewertung { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; min-height: 64px; }
+.luma-zeigen { grid-column: 1 / -1; min-height: 60px; font-size: 1.05rem; border-radius: 14px; }
+.knopf.luma-b { min-height: 64px; border-radius: 14px; display: grid; gap: 2px; align-content: center; }
+.knopf.luma-b small { font-weight: 600; color: var(--leise); font-size: .78rem; }
+.knopf.luma-b.nochmal { border-color: color-mix(in srgb, var(--rot) 40%, var(--linie2)); }
+.knopf.luma-b.nochmal b { color: var(--rot); }
+.knopf.luma-b.schwer b { color: var(--gelb-text); }
+.knopf.luma-b.gewusst { background: var(--n-gut); border-color: var(--n-gut); color: #fff; }
+.knopf.luma-b.gewusst small { color: rgba(255,255,255,.8); }
+.luma-ende { text-align: center; padding: 60px 20px; display: grid; justify-items: center; gap: 14px; }
+.luma-ende h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 6px 0 0; }
+.luma-ende p { color: var(--text2); max-width: 46ch; margin: 0; }
+.luma-ergebnis { display: flex; width: min(420px, 100%); height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 6px 0 10px; }
+.luma-ergebnis .g { background: var(--n-gut); } .luma-ergebnis .s { background: var(--luma-licht); } .luma-ergebnis .n { background: var(--rot); }
+
+/* Lernplan */
+.luma-plankopf { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin: 6px 0 28px; }
+.luma-plankopf h1 { font-size: clamp(1.6rem, 3.2vw, 2.3rem); margin: 0 0 4px; }
+.countdown.gross { width: 104px; height: 104px; border-radius: 26px; background: #141B2D; color: #fff; box-shadow: var(--schatten2); }
+.countdown.gross b { font-size: 2.6rem; color: var(--luma-licht); }
+.countdown.gross span { color: rgba(255,255,255,.7); font-size: .72rem; padding: 0 8px; line-height: 1.2; }
+.luma-zeitleiste { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; display: grid; gap: 18px; }
+.luma-zeitleiste::before { content: ""; position: absolute; left: 112px; top: 8px; bottom: 8px; width: 2px; background: var(--linie); }
+.luma-zeitleiste > li { display: grid; grid-template-columns: 100px 1fr; gap: 26px; position: relative; }
+.luma-zeitleiste > li::before { content: ""; position: absolute; left: 103px; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: var(--flaeche); box-shadow: inset 0 0 0 2px var(--linie2); }
+.luma-zeitleiste > li.heute::before { background: var(--luma-licht); box-shadow: 0 0 0 4px color-mix(in srgb, var(--luma-licht) 35%, transparent); }
+.luma-zeitleiste > li.ziel::before { background: var(--fach); box-shadow: none; width: 14px; height: 14px; left: 102px; }
+.luma-zeitleiste .tag { padding: 9px 10px 0 0; font-size: .9rem; color: var(--text2); text-align: right; }
+.luma-zeitleiste li.heute .tag b { color: var(--text); background: var(--marker); padding: 2px 8px; border-radius: 6px; }
+.luma-zeitleiste li.vorbei .tag { color: var(--leise); }
+label.verpasst > span { color: var(--rot); }
+.ziel-text { display: inline-block; padding: 9px 14px; border-radius: 12px; font-weight: 800; background: color-mix(in srgb, var(--fach) 14%, var(--flaeche)); }
+
+@media (max-width: 860px) {
+  .luma-heute, .luma-zwei { grid-template-columns: 1fr; }
+  .luma-stand { grid-template-columns: repeat(3, 1fr); }
+  .luma-stand-balken, .luma-stand-knoepfe { grid-column: 1 / -1; }
+  .luma-liste li { grid-template-columns: 1fr; gap: 4px; }
+  .luma-editor-kopf { display: none; }
+  .luma-editor-zeile { grid-template-columns: 1fr 42px; }
+  .luma-editor-zeile .nr { display: none; }
+  .luma-editor-zeile textarea:nth-of-type(2) { grid-column: 1; }
+  .luma-editor-zeile .knopf { grid-row: 1; grid-column: 2; }
+  .luma-editor-zeile.plan { grid-template-columns: 1fr 42px; }
+  .luma-editor-zeile.plan input[type=date] { grid-column: 1; }
+  .luma-zeitleiste::before { left: 8px; }
+  .luma-zeitleiste > li { grid-template-columns: 1fr; gap: 8px; padding-left: 28px; }
+  .luma-zeitleiste > li::before { left: -1px; top: 6px; }
+  .luma-zeitleiste > li.ziel::before { left: -2px; }
+  .luma-zeitleiste .tag { text-align: left; padding-top: 0; }
+  .gross-zahl { font-size: 3.4rem; }
+  .luma-bewertung { gap: 6px; }
+  .knopf.luma-b { padding: 0 6px; }
+  .knopf.luma-b small { font-size: .7rem; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .luma-flip .seite, .luma-mini i, .luma-runde-balken i, .luma-karte { transition: none; } }

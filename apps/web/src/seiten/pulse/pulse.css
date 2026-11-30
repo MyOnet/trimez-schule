@@ -1,0 +1,108 @@
+/* PULSE: Nachrichten in RESCOOL. Ruhig wie der Rest, die eigenen Nachrichten in Königsblau, Ungelesenes mit Leuchtmarker. */
+.pulse { display: grid; grid-template-columns: 340px 1fr; height: 100vh; background: var(--flaeche); }
+@media (max-width: 900px) { .pulse { height: calc(100vh - 54px); grid-template-columns: 1fr; } .pulse.mit-gespraech .p-liste { display: none; } .pulse:not(.mit-gespraech) .p-verlauf-bereich { display: none; } }
+
+/* Liste */
+.p-liste { border-right: 1px solid var(--linie); display: flex; flex-direction: column; min-height: 0; background: var(--flaeche2); }
+.p-liste-kopf { display: flex; justify-content: space-between; align-items: center; padding: 20px 18px 12px; }
+.p-marke { display: flex; align-items: center; gap: 10px; font: 800 1.15rem var(--titel); letter-spacing: .06em; }
+.p-zeichen { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--gruen); color: #fff; }
+.p-zeichen svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.p-zeichen.gross { width: 64px; height: 64px; border-radius: 20px; }
+.p-zeichen.gross svg { width: 38px; height: 38px; }
+.p-suche { display: flex; align-items: center; gap: 8px; margin: 0 14px 10px; padding: 0 12px; border-radius: 12px; background: var(--flaeche); border: 1px solid var(--linie); }
+.p-suche svg { width: 18px; height: 18px; color: var(--leise); flex: none; }
+.p-suche input { border: 0; background: transparent; min-height: 40px; padding: 0; }
+.p-suche input:focus { outline: none; }
+.p-suche:focus-within { border-color: var(--fokus); box-shadow: 0 0 0 1px var(--fokus); }
+.p-filter { display: flex; gap: 4px; padding: 0 14px 10px; }
+.p-filter button { font: inherit; font-size: .85rem; font-weight: 700; border: 0; background: transparent; color: var(--text2); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.p-filter button[aria-selected=true] { background: var(--text); color: var(--flaeche); }
+.p-gespraeche { list-style: none; margin: 0; padding: 0 8px 16px; overflow: auto; flex: 1; }
+.p-eintrag { display: flex; gap: 12px; align-items: center; padding: 10px 10px; border-radius: 14px; text-decoration: none; color: inherit; }
+.p-eintrag:hover { background: var(--flaeche3); }
+.p-eintrag.aktiv { background: var(--gruen-hell); }
+.p-mitte { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.p-zeile { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.p-zeile b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.p-zeile time { font-size: .75rem; color: var(--leise); flex: none; }
+.p-vorschau { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .87rem; color: var(--leise); }
+.p-eintrag.neu .p-vorschau { color: var(--text); font-weight: 600; }
+.p-eintrag.neu time { color: var(--text); font-weight: 700; }
+.p-zahl { flex: none; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--marker); color: #141B2D; font-size: .75rem; font-weight: 800; display: grid; place-items: center; }
+.p-stumm { color: var(--leise); font-size: .6rem; }
+.p-ava { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: .9rem; letter-spacing: .02em; }
+.p-ava.klein { width: 30px; height: 30px; font-size: .7rem; }
+.p-ava.klasse { border-radius: 14px; background: var(--gruen); }
+.p-ava.gruppe { border-radius: 14px; background: var(--kreide2, #48526A); }
+.p-ava svg { width: 22px; height: 22px; }
+.p-ava.klein svg { width: 16px; height: 16px; }
+
+/* Gespräch */
+.p-verlauf-bereich { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.p-gespraech { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.p-kopf { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--linie); background: var(--flaeche); }
+.p-titel { all: unset; cursor: pointer; display: grid; min-width: 0; }
+.p-titel b { font: 700 1.05rem var(--titel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-titel:focus-visible { outline: 2px solid var(--fokus); border-radius: 6px; }
+.p-zurueck { display: none; }
+@media (max-width: 900px) { .p-zurueck { display: inline-flex; padding: 0 6px; } .p-kopf { padding: 10px 10px; gap: 8px; } }
+.knopf.aktiv-knopf { background: var(--gelb-hell); border-color: var(--gelb); color: var(--gelb-text); }
+.p-angeheftet { display: flex; align-items: center; gap: 10px; padding: 8px 18px; background: var(--gelb-hell); border-bottom: 1px solid color-mix(in srgb, var(--gelb) 45%, transparent); font-size: .9rem; }
+.p-angeheftet svg { flex: none; color: var(--gelb-text); }
+.p-angeheftet span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-verlauf { flex: 1; overflow: auto; padding: 18px clamp(12px, 3vw, 32px) 10px; background: var(--bg); }
+.p-tag { display: flex; justify-content: center; margin: 14px 0 10px; position: sticky; top: 0; z-index: 1; }
+.p-tag span { font-size: .75rem; font-weight: 700; color: var(--text2); background: var(--flaeche); border: 1px solid var(--linie); padding: 3px 12px; border-radius: 999px; }
+.p-msg { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
+.p-msg.folge { margin-top: 3px; }
+.p-msg.eigen { justify-content: flex-end; }
+.p-msg-ava { width: 30px; flex: none; }
+.p-blase-wrap { max-width: min(560px, 78%); display: grid; position: relative; }
+.p-msg.eigen .p-blase-wrap { justify-items: end; }
+.p-autor { font-size: .78rem; font-weight: 800; margin: 0 0 3px 12px; display: flex; gap: 6px; align-items: center; }
+.p-lp { font-size: .66rem; font-weight: 800; color: var(--gelb-text); background: var(--gelb-hell); padding: 1px 6px; border-radius: 5px; }
+.p-blase { position: relative; padding: 8px 12px 6px; border-radius: 18px; background: var(--flaeche); border: 1px solid var(--linie); box-shadow: var(--schatten); display: grid; gap: 2px; }
+.p-msg:not(.eigen):not(.folge) .p-blase { border-bottom-left-radius: 6px; }
+.p-msg.eigen .p-blase { background: var(--gruen); color: #fff; border-color: var(--gruen); border-bottom-right-radius: 6px; }
+.p-msg.eigen.folge .p-blase { border-bottom-right-radius: 18px; }
+.p-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.p-zeit { font-size: .68rem; color: var(--leise); justify-self: end; }
+.p-msg.eigen .p-zeit { color: rgba(255,255,255,.7); }
+.p-msg.weg .p-blase { background: transparent; box-shadow: none; border-style: dashed; color: var(--leise); }
+.p-msg.eigen.weg .p-blase { border-color: var(--linie2); }
+.p-zitat { display: grid; font-size: .82rem; padding: 5px 9px; margin: 2px 0 4px; border-left: 3px solid var(--gelb); border-radius: 6px; background: color-mix(in srgb, var(--text) 6%, transparent); color: inherit; opacity: .9; max-width: 100%; }
+.p-zitat b { font-size: .75rem; }
+.p-msg.eigen .p-zitat { background: rgba(255,255,255,.14); }
+.p-aktionen { display: none; gap: 2px; position: absolute; top: -14px; right: 6px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; padding: 2px; box-shadow: var(--schatten2); z-index: 2; }
+.p-msg.eigen .p-aktionen { right: auto; left: 6px; }
+.p-blase-wrap.offen .p-aktionen { display: flex; }
+@media (hover: hover) { .p-blase-wrap:hover .p-aktionen, .p-blase-wrap:focus-within .p-aktionen { display: flex; } }
+.p-aktionen button { font: inherit; font-size: .75rem; font-weight: 700; border: 0; background: transparent; color: var(--text2); padding: 4px 8px; border-radius: 7px; cursor: pointer; }
+.p-aktionen button:hover { background: var(--flaeche3); color: var(--text); }
+.p-aktionen button.gefahr { color: var(--rot); }
+.p-aktionen button:disabled { display: none; }
+@media (hover: none) { .p-aktionen { position: static; background: transparent; border: 0; box-shadow: none; padding: 4px 0 0; } }
+.p-gelesen { text-align: right; font-size: .72rem; color: var(--leise); margin: 4px 4px 0; }
+.p-eingabe { border-top: 1px solid var(--linie); background: var(--flaeche); padding: 10px clamp(10px, 3vw, 24px) 14px; }
+.p-bezug { display: flex; align-items: center; gap: 10px; padding: 6px 10px; margin-bottom: 8px; border-left: 3px solid var(--gelb); border-radius: 8px; background: var(--flaeche2); font-size: .85rem; }
+.p-bezug span { flex: 1; display: grid; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-feld { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 24px; border: 1px solid var(--linie2); background: var(--flaeche); }
+.p-feld:focus-within { border-color: var(--fokus); box-shadow: 0 0 0 1px var(--fokus); }
+.p-feld textarea { border: 0; background: transparent; resize: none; min-height: 36px; max-height: 160px; padding: 8px 0; line-height: 1.4; }
+.p-feld textarea:focus { outline: none; }
+.p-senden { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--gruen); color: #fff; display: grid; place-items: center; cursor: pointer; transition: transform .1s, opacity .15s; }
+.p-senden svg { width: 19px; height: 19px; }
+.p-senden:disabled { opacity: .35; cursor: default; }
+.p-senden:not(:disabled):active { transform: scale(.94); }
+.p-gesperrt { border-top: 1px solid var(--linie); padding: 16px; text-align: center; color: var(--text2); background: var(--flaeche2); font-weight: 600; }
+.p-leer { margin: auto; display: grid; justify-items: center; gap: 10px; text-align: center; padding: 40px; }
+.p-leer.klein-leer { padding: 60px 20px; }
+.p-leute { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 50vh; overflow: auto; }
+.p-leute li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
+.p-name { flex: 1; min-width: 0; }
+.p-leute.waehlbar li { padding: 0; }
+.p-leute.waehlbar button, .p-leute.waehlbar label { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 8px; border-radius: 10px; cursor: pointer; }
+.p-leute.waehlbar button:hover, .p-leute.waehlbar label:hover { background: var(--flaeche3); }
+.p-leute.waehlbar button:focus-visible { outline: 2px solid var(--fokus); }
+.p-leute.waehlbar input { width: 18px; height: 18px; min-height: 0; accent-color: var(--gruen); }

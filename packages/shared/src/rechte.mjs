@@ -22,7 +22,7 @@ export const AKTIONEN = [
   "formular.verwalten", "stundenplan.verwalten", "stundenplan.aendern", "termin.schule", "termin.klasse",
   "pruefung.ankuendigen", "pruefungslimit.ausnahme", "absenz.erfassen", "absenz.klasse", "absenz.eigene",
   "entschuldigung.einreichen", "zeugnis.erstellen", "promotion.entscheiden", "matura.verwalten", "matura.betreuen",
-  "eltern.kind", "eltern.verwalten",
+  "eltern.kind", "eltern.verwalten", "luma.nutzen", "luma.teilen", "pulse.nutzen",
 ];
 
 const hat = (ctx, r) => ctx.rollen.has(r);
@@ -88,6 +88,11 @@ export function darf(ctx, aktion, objekt = {}) {
     case "notizbuch.leiten": return lp && !!objekt.unterrichtId && !!ctx.lehrt && ctx.lehrt.has(objekt.unterrichtId);
     case "notizbuch.teilnehmen": return sch && !!objekt.unterrichtId && ctx.unterricht.has(objekt.unterrichtId);
     // Aufträge: die Lehrperson im eigenen Unterricht; Schüler/innen geben in ihrem Unterricht ab
+    // LUMA: eigene Lernkarten und Lernpläne für Lernende und Lehrpersonen; geteilte Stapel nur im eigenen Unterricht
+    case "luma.nutzen": return sch || lp;
+    // PULSE: Nachrichten für Lernende und das ganze Personal (nicht für Eltern)
+    case "pulse.nutzen": return sch || lp || sl || admin;
+    case "luma.teilen": return lehrt(objekt.unterrichtId);
     case "auftrag.verwalten": return lehrt(objekt.unterrichtId);
     case "auftrag.abgeben": return sch && !!objekt.unterrichtId && ctx.unterricht.has(objekt.unterrichtId);
     // Klassenraum: wer den Unterricht erteilt oder besucht. Moderieren (anheften, löschen, Schreibrecht) nur die Lehrperson.

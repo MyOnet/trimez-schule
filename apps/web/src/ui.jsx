@@ -100,6 +100,8 @@ export const Symbol = {
   zeugnis: () => <svg viewBox="0 0 24 24" {...P}><path d="M6 3.5h12v17H6z" /><path d="M9 8h6M9 11.5h6" /><circle cx="12" cy="16" r="2" /></svg>,
   matura: () => <svg viewBox="0 0 24 24" {...P}><path d="M2.5 9L12 5l9.5 4L12 13z" /><path d="M6.5 11v4.5c1.5 1.5 3.5 2 5.5 2s4-.5 5.5-2V11M21.5 9v5" /></svg>,
   eltern: () => <svg viewBox="0 0 24 24" {...P}><circle cx="8" cy="7.5" r="2.8" /><circle cx="16.5" cy="10.5" r="2" /><path d="M3 19c.6-3.4 2.6-5.5 5-5.5s4.4 2.1 5 5.5M13.5 19c.4-2.3 1.6-3.8 3-3.8s2.6 1.5 3 3.8" /></svg>,
+  pulse: () => <svg viewBox="0 0 24 24" {...P}><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21" /></svg>,
+  luma: () => <svg viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="3.6" /><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6" /></svg>,
   notizbuch: () => <svg viewBox="0 0 24 24" {...P}><path d="M6 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6z" /><path d="M6 3.5v17M3.5 7.5H6M3.5 12H6M3.5 16.5H6M10 8h5.5M10 11.5h4" /></svg>,
 };
 

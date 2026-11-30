@@ -274,6 +274,78 @@ for (const [fk, lpk, bew] of [["D", "KEM", [["Erörterung", "Prüfung", "2026-09
     await q("INSERT INTO ma_journal (arbeit_id, autor_id, datum, art, text, stunden) VALUES ($1,$2,$3,$4,$5,$6)", [ma.id, von, d, art, t, h]);
 }
 
+// LUMA: angekündigte Prüfungen, ein geteilter Stapel der Lehrperson, ein eigener Stapel von Lea mit etwas Lernstand und ein Lernplan
+{
+  const tag = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }); };
+  const [lea] = await q("SELECT id FROM person WHERE email = 'lea.ammann.26001@schueler.seeufer.test'");
+  const u = Object.fromEntries((await q("SELECT u.id, f.kuerzel FROM unterricht u JOIN fach f ON f.id = u.fach_id WHERE u.klasse_id = $1", [k3a.id])).map((r) => [r.kuerzel, r.id]));
+  const termin = async (uid, titel, n, von) => (await q(`INSERT INTO termin (art, titel, von, bis, fuer, unterricht_id, erstellt_von) VALUES ('pruefung',$1,($2 || ' 08:00')::timestamp AT TIME ZONE 'Europe/Zurich',($2 || ' 08:45')::timestamp AT TIME ZONE 'Europe/Zurich','unterricht',$3,$4) RETURNING id`, [titel, tag(n), uid, von]))[0].id;
+  const tD = await termin(u.D, "Stilmittel und Gedichtanalyse", 9, lp.KEM);
+  await termin(u.B, "Ökologie", 16, lp.MEL);
+  const stapel = async (von, uid, titel, beschreibung, karten) => {
+    const [st] = await q("INSERT INTO lern_stapel (besitzer_id, unterricht_id, titel, beschreibung) VALUES ($1,$2,$3,$4) RETURNING id", [von, uid, titel, beschreibung]);
+    const ids = [];
+    for (let i = 0; i < karten.length; i++) ids.push((await q("INSERT INTO lern_karte (stapel_id, position, vorne, hinten) VALUES ($1,$2,$3,$4) RETURNING id", [st.id, i, karten[i][0], karten[i][1]]))[0].id);
+    return { id: st.id, karten: ids };
+  };
+  const stil = await stapel(lp.KEM, u.D, "Stilmittel", "Die wichtigsten Stilmittel für die Gedichtanalyse, mit Beispiel.", [
+    ["Metapher", "Ein Wort wird in übertragener Bedeutung verwendet, ohne «wie». Beispiel: «Das Leben ist eine Reise.»"],
+    ["Personifikation", "Dinge, Tiere oder Abstraktes erhalten menschliche Eigenschaften. Beispiel: «Der Wind flüstert.»"],
+    ["Alliteration", "Aufeinanderfolgende Wörter beginnen mit demselben Laut. Beispiel: «Milch macht müde Männer munter.»"],
+    ["Vergleich", "Zwei Bereiche werden mit «wie» oder «als ob» verbunden. Beispiel: «stark wie ein Bär»"],
+    ["Anapher", "Dasselbe Wort steht am Anfang mehrerer aufeinanderfolgender Verse oder Sätze."],
+    ["Hyperbel", "Starke Übertreibung. Beispiel: «Ich habe es dir schon tausendmal gesagt.»"],
+    ["Rhetorische Frage", "Eine Frage, auf die keine Antwort erwartet wird, weil sie schon feststeht."],
+    ["Antithese", "Gegensätzliche Begriffe werden einander gegenübergestellt. Beispiel: «Krieg und Frieden»"],
+    ["Klimax", "Steigerung in mindestens drei Schritten. Beispiel: «Ich kam, sah und siegte.»"],
+    ["Ellipse", "Satzteile werden ausgelassen. Beispiel: «Je früher, desto besser.»"],
+  ]);
+  const oeko = await stapel(lea.id, null, "Ökologie: Grundbegriffe", "Für die Biologieprüfung.", [
+    ["Biotop", "Lebensraum einer Lebensgemeinschaft mit seinen unbelebten Faktoren."],
+    ["Biozönose", "Lebensgemeinschaft aller Organismen in einem Biotop."],
+    ["Ökosystem", "Biotop und Biozönose zusammen."],
+    ["Produzenten", "Organismen, die aus anorganischen Stoffen organische herstellen, z. B. grüne Pflanzen durch Fotosynthese."],
+    ["Konsumenten", "Organismen, die sich von anderen Organismen ernähren."],
+    ["Destruenten", "Zersetzer: Sie bauen tote organische Stoffe zu anorganischen ab, z. B. Bakterien und Pilze."],
+    ["Abiotische Faktoren", "Unbelebte Umweltfaktoren wie Licht, Temperatur, Wasser und Boden."],
+    ["Nahrungskette", "Folge von Organismen, in der jedes dem nächsten als Nahrung dient."],
+  ]);
+  // Etwas Lernstand und eine Serie von fünf Tagen, damit die Übersicht nicht leer ist
+  for (let i = 0; i < 6; i++) await q("INSERT INTO lern_stand (person_id, karte_id, fach, faellig, richtig, falsch, zuletzt) VALUES ($1,$2,$3,$4,$5,$6, now())",
+    [lea.id, stil.karten[i], [4, 3, 2, 1, 1, 0][i], tag([8, 0, 0, 0, 1, 0][i]), [4, 3, 2, 1, 1, 0][i], [0, 1, 1, 1, 0, 2][i]]);
+  for (let i = 0; i < 4; i++) await q("INSERT INTO lern_stand (person_id, karte_id, fach, faellig, richtig, falsch, zuletzt) VALUES ($1,$2,$3,$4,$5,$6, now())",
+    [lea.id, oeko.karten[i], [2, 1, 1, 0][i], tag([1, 0, 0, 0][i]), [2, 1, 1, 0][i], [0, 0, 1, 1][i]]);
+  for (const [n, k, r] of [[-5, 12, 9], [-4, 8, 6], [-3, 15, 12], [-2, 6, 5], [-1, 10, 8]]) await q("INSERT INTO lern_tag (person_id, datum, karten, richtig) VALUES ($1,$2,$3,$4)", [lea.id, tag(n), k, r]);
+  const [plan] = await q("INSERT INTO lern_plan (person_id, titel, ziel_datum, unterricht_id, stapel_id, termin_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [lea.id, "Deutsch: Stilmittel und Gedichtanalyse", tag(9), u.D, stil.id, tD]);
+  const SCHRITTE = ["Unterlagen sammeln: Notizen, Material und Aufträge zum Thema", "Lernkarten «Stilmittel» lernen", "Zusammenfassung auf einer Seite schreiben", "Übungsaufgaben lösen", "Lernkarten «Stilmittel» lernen", "Schwierige Karten wiederholen", "Übungsaufgaben lösen", "Probeprüfung unter Zeitdruck", "Alles kurz wiederholen und früh schlafen"];
+  for (let i = 0; i < SCHRITTE.length; i++) await q("INSERT INTO lern_schritt (plan_id, datum, text, position, erledigt_am) VALUES ($1,$2,$3,$4,$5)", [plan.id, tag(i - 1), SCHRITTE[i], i, i < 1 ? new Date().toISOString() : null]);
+}
+
+// PULSE: Klassenchat 3a mit angehefteter Ankündigung, eine Gruppe und eine Direktnachricht
+{
+  const pid = async (email) => (await q("SELECT id FROM person WHERE email = $1", [email]))[0].id;
+  const lea = await pid("lea.ammann.26001@schueler.seeufer.test"), elias = await pid("elias.luthi.26002@schueler.seeufer.test"), alina = await pid("alina.sutter.26003@schueler.seeufer.test");
+  const zeit = (min) => new Date(Date.now() - min * 6e4).toISOString();
+  const nachricht = async (g, von, t, min, antwort = null) => (await q("INSERT INTO nachricht (gespraech_id, autor_id, text, erstellt_am, antwort_auf) VALUES ($1,$2,$3,$4,$5) RETURNING id", [g, von, t, zeit(min), antwort]))[0].id;
+  const [kl] = await q("INSERT INTO gespraech (art, titel, klasse_id, letzte_am) VALUES ('klasse','Klasse 3a',$1,$2) RETURNING id", [k3a.id, zeit(20)]);
+  const ank = await nachricht(kl.id, lp.KEM, "Guten Morgen 3a! Am Montag lesen wir Kapitel 4 von «Kleider machen Leute». Bitte die Lektüre mitbringen.", 600);
+  const f = await nachricht(kl.id, elias, "Müssen wir Kapitel 4 schon vorher gelesen haben?", 540);
+  await nachricht(kl.id, lp.KEM, "Nein, wir lesen es gemeinsam. Überfliegen schadet aber nicht.", 530, f);
+  await nachricht(kl.id, lp.BRT, "Die Mathematikprüfung findet wie angekündigt statt. Trigonometrie, Taschenrechner erlaubt.", 120);
+  await nachricht(kl.id, alina, "Danke! Gibt es Übungsaufgaben dazu?", 20);
+  await q("UPDATE gespraech SET angeheftet_id = $1 WHERE id = $2", [ank, kl.id]);
+  await q("INSERT INTO gespraech_mitglied (gespraech_id, person_id, leitung, gelesen_bis) VALUES ($1,$2,true,now()), ($1,$3,false,$4)", [kl.id, lp.KEM, lea, zeit(200)]);
+  const [gr] = await q("INSERT INTO gespraech (art, titel, erstellt_von, letzte_am) VALUES ('gruppe','Gruppenarbeit Ökologie',$1,$2) RETURNING id", [lea, zeit(45)]);
+  await q("INSERT INTO gespraech_mitglied (gespraech_id, person_id, leitung, gelesen_bis) VALUES ($1,$2,true,$5), ($1,$3,false,now()), ($1,$4,false,now())", [gr.id, lea, elias, alina, zeit(60)]);
+  await nachricht(gr.id, lea, "Ich übernehme die Nahrungsketten. Wer macht die abiotischen Faktoren?", 90);
+  await nachricht(gr.id, alina, "Ich! Elias, machst du die Folien?", 70);
+  await nachricht(gr.id, elias, "Ja, bis Donnerstag.", 45);
+  const [d] = await q("INSERT INTO gespraech (art, direkt_schluessel, erstellt_von, letzte_am) VALUES ('direkt',$1,$2,$3) RETURNING id", [[lea, lp.KEM].sort().join(":"), lea, zeit(300)]);
+  await q("INSERT INTO gespraech_mitglied (gespraech_id, person_id, gelesen_bis) VALUES ($1,$2,now()), ($1,$3,now())", [d.id, lea, lp.KEM]);
+  await nachricht(d.id, lea, "Guten Tag Herr Keller, darf ich die Charakterisierung zwei Tage später abgeben? Ich war krank.", 360);
+  await nachricht(d.id, lp.KEM, "Ja, das passt. Bitte bis Freitag.", 300);
+}
+
 await q("COMMIT");
 await c.end();
 console.log(`Testschule «seeufer» angelegt. Anmeldung: /s/seeufer · admin@seeufer.test oder martin.keller@seeufer.test · Passwort: ${PW}`);

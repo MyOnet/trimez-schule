@@ -38,14 +38,14 @@ fn hat_aufseher() -> bool {
 pub static BEENDEN_ERLAUBT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Entwicklungs-Build (ohne LU_SERVER gebaut): hat einen Notausgang (Strg+Alt+Umschalt+F12), den echte Versionen nicht haben
-pub const ENTWICKLUNG: bool = option_env!("LU_SERVER").is_none();
+pub const ENTWICKLUNG: bool = match option_env!("LU_SERVER") { None => true, Some(s) => s.is_empty() }; // leeres Geheimnis auf GitHub = nicht gesetzt
 pub const PLATTFORM: &str = if cfg!(target_os = "macos") { "macos" } else { "windows" };
 /// Adresse des Servers. Echte Versionen: beim Bauen festgelegt (LU_SERVER), nicht änderbar.
 /// Entwicklungs-Builds: aus «server.txt» neben der App (beim ersten Start auf einer Seite eingegeben), sonst der lokale Server.
 static SERVER_ADRESSE: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 fn server_datei() -> Option<std::path::PathBuf> { std::env::current_exe().ok()?.parent().map(|d| d.join("server.txt")) }
 pub fn server() -> String {
-    if let Some(s) = option_env!("LU_SERVER") { return s.trim_end_matches('/').to_string(); }
+    if let Some(s) = option_env!("LU_SERVER").filter(|s| !s.trim().is_empty()) { return s.trim().trim_end_matches('/').to_string(); }
     {
         let s = SERVER_ADRESSE.read().unwrap();
         if !s.is_empty() { return s.clone(); }

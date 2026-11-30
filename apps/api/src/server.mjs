@@ -21,7 +21,8 @@ export async function bauen({ log = false } = {}) {
   app.addHook("onSend", async (req, res, payload) => {
     res.header("X-Content-Type-Options", "nosniff");
     res.header("Referrer-Policy", "same-origin");
-    if (!res.getHeader("X-Frame-Options")) res.header("X-Frame-Options", "DENY");
+    // Nur eigene Seiten dürfen RESCOOL einbetten (Fenster des Desktops, Notizbuch in der Prüfung)
+    if (!res.getHeader("X-Frame-Options")) res.header("X-Frame-Options", "SAMEORIGIN");
     if (!res.getHeader("Cache-Control") && req.url.startsWith("/api/")) res.header("Cache-Control", "no-store");
     return payload;
   });
@@ -58,6 +59,8 @@ export async function bauen({ log = false } = {}) {
   await app.register((await import("./routes/zeugnisse.mjs")).default);
   await app.register((await import("./routes/matura.mjs")).default);
   await app.register((await import("./routes/eltern.mjs")).default);
+  await app.register((await import("./routes/luma.mjs")).default);
+  await app.register((await import("./routes/pulse.mjs")).default);
 
   // Oberfläche (gebaut mit Vite) ausliefern; alle anderen Pfade → index.html
   const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");

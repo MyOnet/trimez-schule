@@ -113,6 +113,26 @@ Für Tests ohne eigenen Server-PC: `render.yaml` und `deploy/Dockerfile` bauen e
 
 Grenzen der Gratis-Stufe: Nach 15 Minuten ohne Anfragen schläft der Dienst ein, das Aufwachen dauert bis zu einer Minute. **Bei jedem Neustart wird die Testschule neu angelegt**, Eingaben gehen dann verloren. Rechenzentrum in Frankfurt: nur Testdaten, keine echten Schülerdaten. Der Server läuft mit dem Entwicklungsschlüssel der Lernumgebung (passt zur Testversion der App).
 
+## LUMA (Lernplattform)
+
+Lernkarten, Lernpläne, Fortschritt und Prüfungsvorbereitung, im Menü unter «LUMA» (Schüler/innen und Lehrpersonen).
+
+- **Stapel und Karten**: eigene Stapel sind privat. Lehrpersonen können einen Stapel mit ihrem Unterricht teilen; Lernende lernen ihn oder kopieren ihn in einen eigenen Stapel. Mehrere Karten lassen sich auf einmal einfügen (pro Zeile «Vorderseite ; Rückseite», auch Tabulator).
+- **Lernen**: Lernkartei mit Fächern 0–5 (Wiederholung nach 0, 1, 2, 4, 8, 16 Tagen). «Nochmal» zurück auf 0, «Schwer» morgen, «Gewusst» ein Fach höher. Ab Fach 4 gilt eine Karte als sicher.
+- **Lernpläne**: aus einer angekündigten Prüfung mit einem Klick, Schritte bis zum Vortag (sammeln, Karten, üben, Probeprüfung, wiederholen), alles anpassbar.
+- **Fortschritt**: Serie (Tage in Folge), vier Wochen Aktivität, sichere Karten. Der Lernstand ist persönlich; Lehrpersonen sehen ihn nicht.
+- Ohne KI. Tests: `tests/luma.test.mjs`.
+
+## PULSE (Nachrichten)
+
+Direktnachrichten, Gruppen und ein Klassenchat pro Klasse, im Menü unter «PULSE» (Lernende und Personal, nicht Eltern).
+
+- **Wer wem schreibt**: Schüler/innen der eigenen Klasse und den eigenen Lehrpersonen; Lehrpersonen, Schulleitung und Administration den eigenen Schüler/innen und dem Kollegium. Der Server prüft das bei jeder Nachricht.
+- **Klassenchat**: Mitglieder ergeben sich aus der Klasse und dem Unterricht. Lehrpersonen moderieren: «Nur Lehrpersonen schreiben», Nachrichten anheften und löschen (Löschen durch andere wird protokolliert).
+- **Gruppen**: bis 60 Personen, Leitung nimmt auf und entfernt; verlässt die Leitung die Gruppe, übernimmt das älteste Mitglied.
+- Antworten mit Zitat, Bearbeiten, Löschen, Ungelesen-Zähler in der Navigation, «Gelesen» in Direktnachrichten. Die Administration liest keine Gespräche mit.
+- Neue Nachrichten holt die Seite alle 4 Sekunden. Tests: `tests/pulse.test.mjs`.
+
 ## Schulbetrieb
 
 Aufträge, Klassenräume, Mitteilungen, Formulare, Kalender mit Prüfungslimit und Untis-Import, Absenzen, Ablage, Zeugnisse mit Promotion, Maturaarbeit und Elternzugang. Mehr dazu in `docs/11-bericht-schulbetrieb.md`. Testkonto für Eltern: `daniela.ammann@eltern.seeufer.test`.
