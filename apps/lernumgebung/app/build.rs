@@ -27,6 +27,6 @@ fn main() {
     std::fs::write(aus, format!("const MASKE: [u8; {n}] = {maske:?};\nconst VERDECKT: [u8; {n}] = {verdeckt:?};\n", n = maske.len())).unwrap();
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["lu_status", "lu_seite_oeffnen", "lu_tabs", "lu_tab_zeigen", "lu_tab_schliessen", "lu_hilfsmittel_schliessen", "lu_beenden", "lu_notausgang", "lu_server_setzen", "lu_onenote_stand", "lu_onenote_starten", "lu_onenote_dateien", "lu_onenote_lesen",
         // Normaler Modus (Onyx, browser.rs)
-        "onyx_stand", "onyx_oeffnen", "onyx_tab_zeigen", "onyx_tab_schliessen", "onyx_zurueck", "onyx_vor", "onyx_neu_laden", "onyx_modus", "onyx_pruefung"])))
+        "onyx_stand", "onyx_oeffnen", "onyx_tab_zeigen", "onyx_tab_schliessen", "onyx_zurueck", "onyx_vor", "onyx_neu_laden", "onyx_modus", "onyx_pruefung", "onyx_browser"])))
         .expect("tauri-build");
 }

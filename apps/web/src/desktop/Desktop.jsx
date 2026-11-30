@@ -68,8 +68,17 @@ const Zeichen = {
 export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektion }) {
   const handy = useHandy();
   const gr = useFenstergroesse();
-  const apps = useMemo(() => appsFuer(ich, rechte), [ich, rechte]);
-  const dock = useMemo(() => dockFuer(apps), [apps]);
+  // In der RESCOOL-App: «Onyx» öffnet den Browser der App (statt der Seite «Lernumgebung»)
+  const onyx = typeof window !== "undefined" ? window.rescoolOnyx : null;
+  const apps = useMemo(() => {
+    const a = appsFuer(ich, rechte);
+    if (!onyx) return a;
+    const ohne = a.filter((x) => x.id !== "lernumgebung");
+    ohne.splice(Math.min(3, ohne.length), 0, { id: "lernumgebung", ...APPS.lernumgebung, titel: "Onyx", onyx: true });
+    return ohne;
+  }, [ich, rechte]);
+  const dock = useMemo(() => { const d = dockFuer(apps); const o = apps.find((x) => x.onyx); return o ? [...d.slice(0, 2), o, ...d.slice(2, 8)] : d; }, [apps]);
+  const starte = (a) => { if (a.onyx) { onyx.browser("").catch(() => {}); return; } oeffnen(a.id === "start" ? "/" : "/" + a.id, true); };
   const SP = `rescool-desktop:${ich.person.id}`;
   const [hg, setHg] = useState(() => lesen(SP + ":hintergrund", "abend"));
   useEffect(() => schreiben(SP + ":hintergrund", hg), [hg]);
@@ -174,7 +183,7 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
   const gruss = stunde < 11 ? "Guten Morgen" : stunde < 17 ? "Guten Tag" : "Guten Abend";
   const schule = ich.schule.name.replace(/ \(Testschule\)$/, "");
 
-  if (handy) return <Handy {...{ ich, apps, dock, st, oeffnen, minimieren, rahmen, kurz, hg, hell, gruss, schule, zahlen, abmelden, Lektion, setHg }} />;
+  if (handy) return <Handy {...{ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz, hg, hell, gruss, schule, zahlen, abmelden, Lektion, setHg }} />;
 
   return (
     <div className={"desk wp-" + hg + (hell ? " hell" : " dunkel") + (zieht ? " zieht" : "")}>
@@ -193,13 +202,13 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
 
       {dockWeg && <div className="dock-rand" onPointerEnter={() => setDockHer(true)} />}
       <nav className={"dock" + (dockWeg ? " weg" : "")} aria-label="Dock" onPointerLeave={() => setDockHer(false)}>
-        {dock.map((a) => <DockKnopf key={a.id} app={a} laeuft={st.wins.some((w) => w.id === a.id)} zahl={zahlen[a.id]} onClick={() => oeffnen(a.pfadStart || (a.id === "start" ? "/" : "/" + a.id), true)} />)}
+        {dock.map((a) => <DockKnopf key={a.id} app={a} laeuft={st.wins.some((w) => w.id === a.id)} zahl={zahlen[a.id]} onClick={() => starte(a)} />)}
         {st.wins.filter((w) => !dock.some((a) => a.id === w.id)).map((w) => { const a = apps.find((x) => x.id === w.id) || { id: w.id, ...APPS[w.id] }; return <DockKnopf key={w.id} app={a} laeuft zahl={zahlen[a.id]} onClick={() => vorne(w.id)} />; })}
         <span className="dock-trenner" />
         <button className="dock-knopf alle" onClick={() => setStarter(true)} aria-label="Alle Apps"><span className="app-sym glas"><Zeichen.alle /></span><span className="dock-name">Alle Apps</span></button>
       </nav>
 
-      {starter && <Starter apps={apps} zahlen={zahlen} onWahl={(a) => { setStarter(false); oeffnen(a.id === "start" ? "/" : "/" + a.id, true); }} onZu={() => setStarter(false)} hell={hell} />}
+      {starter && <Starter apps={apps} zahlen={zahlen} onWahl={(a) => { setStarter(false); starte(a); }} onZu={() => setStarter(false)} hell={hell} />}
     </div>
   );
 }
@@ -340,7 +349,7 @@ function Starter({ apps, zahlen, onWahl, onZu, hell }) {
 }
 
 /* ---------- Handy: Startbildschirm, jede App im Vollbild ---------- */
-function Handy({ ich, apps, dock, st, oeffnen, minimieren, rahmen, kurz, hg, hell, gruss, schule, zahlen, abmelden, Lektion, setHg }) {
+function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz, hg, hell, gruss, schule, zahlen, abmelden, Lektion, setHg }) {
   const t = useUhr();
   const offen = st.wins.find((w) => w.id === st.fokus && !w.min);
   const unten = dock.slice(0, 4);
@@ -359,13 +368,13 @@ function Handy({ ich, apps, dock, st, oeffnen, minimieren, rahmen, kurz, hg, hel
       </div>
       {Lektion && <div className="h-lektion"><Lektion oeffnen={oeffnen} /></div>}
       <div className="h-raster">
-        {apps.filter((a) => !unten.some((u) => u.id === a.id)).map((a) => <button key={a.id} className="h-app" onClick={() => oeffnen(a.id === "start" ? "/" : "/" + a.id, true)}>
+        {apps.filter((a) => !unten.some((u) => u.id === a.id)).map((a) => <button key={a.id} className="h-app" onClick={() => starte(a)}>
           <span className="st-sym"><AppSymbol app={a} gross />{zahlen[a.id] > 0 && <span className="app-zahl">{zahlen[a.id]}</span>}</span><span>{a.titel}</span>
         </button>)}
         <button className="h-app" onClick={abmelden}><span className="st-sym"><span className="app-sym gross glas"><Symbol.aus /></span></span><span>Abmelden</span></button>
       </div>
       <nav className="h-dock" aria-label="Dock">
-        {unten.map((a) => <button key={a.id} className="h-app" onClick={() => oeffnen(a.id === "start" ? "/" : "/" + a.id, true)} aria-label={a.titel}>
+        {unten.map((a) => <button key={a.id} className="h-app" onClick={() => starte(a)} aria-label={a.titel}>
           <span className="st-sym"><AppSymbol app={a} gross />{zahlen[a.id] > 0 && <span className="app-zahl">{zahlen[a.id]}</span>}</span>
         </button>)}
       </nav>

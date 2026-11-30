@@ -107,6 +107,13 @@ function FensterBruecke({ kurz }) {
       const a = e.target.closest && e.target.closest("a[href]");
       if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
       const u = new URL(a.href, location.href);
+      // Fremde Seiten nie im Fenster: in der RESCOOL-App in Onyx (mit den Regeln der Lektion), sonst in einem neuen Tab
+      if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) {
+        e.preventDefault();
+        const onyx = window.top.rescoolOnyx;
+        if (onyx) onyx.browser(u.href).catch(() => {}); else window.open(u.href, "_blank", "noopener");
+        return;
+      }
       if (u.origin !== location.origin || !(u.pathname === basis || u.pathname.startsWith(basis + "/"))) return;
       const ziel = (u.pathname.slice(basis.length) || "/") + u.search;
       const hier = location.pathname.slice(basis.length) || "/";

@@ -56,7 +56,7 @@ const I = window.__TAURI_INTERNALS__, inv = (c, a) => I.invoke(c, a || {});
 const hoeren = (name, f) => I.invoke("plugin:event|listen", { event: name, target: { kind: "Any" }, handler: I.transformCallback(f) });
 const $ = (id) => document.getElementById(id);
 const tabsEl = $("tabs"), eingabe = $("eingabe"), modusEl = $("modus"), modusText = $("modus-text");
-let st = { tabs: [], aktiv: "", modus: { art: "frei" }, server: "" }, hinweisBis = 0, bearbeitet = false;
+let st = { tabs: [], aktiv: "", modus: { art: "frei" }, server: "" }, hinweisBis = 0, bearbeitet = false, zuletzt = "";
 
 const LOGO = '<svg class="ico" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" fill="#2C3FC4"/><rect x="7.5" y="9" width="19" height="13.5" rx="3" fill="none" stroke="#fff" stroke-width="2.6"/><circle cx="17" cy="15.75" r="2.8" fill="#FFDB3D"/></svg>';
 // const ONYX = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2 21 7.5v9L12 22 3 16.5v-9z" fill="#2A2E37" stroke="#FFDB3D" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 2v20M3 7.5l18 9M21 7.5l-18 9" stroke="#FFDB3D" stroke-width=".8" opacity=".45"/></svg>';
@@ -79,12 +79,15 @@ function fav(t) {
 }
 function zeichnen() {
   tabsEl.innerHTML = st.tabs.map((t) =>
-    `<div class="tab${t.id === st.aktiv ? " aktiv" : ""}${t.id === "start" ? " rescool" : ""}" role="tab" aria-selected="${t.id === st.aktiv}" data-id="${esc(t.id)}" title="${esc(t.url)}">${fav(t)}<span class="titel">${esc(t.id === "start" ? "RESCOOL" : name(t))}</span>${t.id === "start" ? "" : `<button class="zu" data-zu="${esc(t.id)}" aria-label="Tab schliessen">${ZU}</button>`}</div>`).join("")
+    `<div class="tab${t.id === st.aktiv ? " aktiv" : ""}${t.id === "start" ? " rescool" : ""}" role="tab" aria-selected="${t.id === st.aktiv}" data-id="${esc(t.id)}" title="${esc(t.id === "start" ? "Zurück zum RESCOOL-Desktop" : t.url)}">${fav(t)}<span class="titel">${esc(t.id === "start" ? "Desktop" : name(t))}</span>${t.id === "start" ? "" : `<button class="zu" data-zu="${esc(t.id)}" aria-label="Tab schliessen">${ZU}</button>`}</div>`).join("")
     + `<button class="plus" id="plus" title="Neuer Tab (Strg+T)" aria-label="Neuer Tab">${PLUS}</button>`;
   const a = st.tabs.find((t) => t.id === st.aktiv);
   if (!bearbeitet && document.activeElement !== eingabe) eingabe.value = a && a.url !== "about:blank" ? a.url : "";
   $("schloss").style.visibility = a && a.url.startsWith("https://") ? "visible" : "hidden";
   if (Date.now() > hinweisBis) modusZeigen();
+  // Neuer, leerer Tab (z. B. «Onyx» im Desktop): gleich in die Adressleiste
+  if (a && st.aktiv !== zuletzt && a.url === "about:blank") setTimeout(() => eingabe.focus(), 50);
+  zuletzt = st.aktiv;
 }
 function modusZeigen() {
   const m = st.modus || { art: "frei" };

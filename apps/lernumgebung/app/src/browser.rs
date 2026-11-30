@@ -1,5 +1,6 @@
-// Onyx: der Browser-Teil von RESCOOL (normaler Modus der App, ohne Sperre).
-// Ein normales Fenster mit eigener Leiste (Tabs, Adressleiste, Modus) und einer Webansicht pro Tab darunter.
+// Normaler Modus der App (ohne Sperre): RESCOOL füllt das ganze Fenster (der RESCOOL-Desktop mit Dock und Fenstern).
+// Onyx ist der Browser darin: Öffnet man im Desktop «Onyx» oder einen Link zu einer fremden Seite, erscheint die
+// Onyx-Leiste (Tabs, Adressleiste, Modus) mit einer Webansicht pro Tab darunter. Der Tab «RESCOOL» führt zurück zum Desktop.
 // Der erste Tab ist immer RESCOOL. Die RESCOOL-Seite meldet, ob eine Lektion läuft: Dann gelten nur noch die
 // freigegebenen Seiten. Für Prüfungen (und Lektionen, die die Sperre verlangen) startet sich die App im
 // gesperrten Modus neu (main.rs, «--gesperrt»); die Sperre selbst bleibt dort unverändert.
@@ -44,10 +45,11 @@ fn melden(app: &tauri::AppHandle) { let _ = app.emit_to("leiste", "onyx-stand", 
 fn hinweis(app: &tauri::AppHandle, text: &str) { let _ = app.emit_to("leiste", "onyx-hinweis", text); }
 fn modus(app: &tauri::AppHandle) -> Modus { app.state::<Zustand>().modus.lock().unwrap().clone() }
 
-/// Platz unter der Leiste
-fn bereich(app: &tauri::AppHandle) -> Option<(LogicalPosition<f64>, LogicalSize<f64>)> {
+/// Platz für einen Tab: RESCOOL (Desktop) füllt das ganze Fenster, Webseiten liegen unter der Onyx-Leiste
+fn bereich(app: &tauri::AppHandle, id: &str) -> Option<(LogicalPosition<f64>, LogicalSize<f64>)> {
     let w = app.get_window("onyx")?;
     let g = w.inner_size().ok()?.to_logical::<f64>(w.scale_factor().ok()?);
+    if id == START { return Some((LogicalPosition::new(0.0, 0.0), LogicalSize::new(g.width, g.height.max(100.0)))); }
     Some((LogicalPosition::new(0.0, LEISTE), LogicalSize::new(g.width, (g.height - LEISTE).max(100.0))))
 }
 
@@ -69,13 +71,22 @@ fn zeigen(app: &tauri::AppHandle, id: &str) {
         t.aktiv = id.to_string();
         t.liste.iter().map(|x| x.id.clone()).collect()
     };
-    let platz = bereich(app);
+    let platz = bereich(app, id);
     for i in ids {
         let Some(wv) = app.get_webview(&i) else { continue };
         if i == id {
             if let Some((pos, groesse)) = platz { let _ = wv.set_position(pos); let _ = wv.set_size(groesse); }
             let _ = wv.show();
         } else { let _ = wv.hide(); }
+    }
+    // Die Onyx-Leiste gibt es nur bei Webseiten; auf dem RESCOOL-Desktop ist sie weg
+    if let Some(l) = app.get_webview("leiste") {
+        if id == START { let _ = l.hide(); } else {
+            let _ = l.show();
+            // Leerer Tab: in die Adressleiste, sonst in die Seite
+            let leer = z.tabs.lock().unwrap().liste.iter().any(|t| t.id == id && t.url == "about:blank");
+            if leer { let _ = l.set_focus(); } else if let Some(wv) = app.get_webview(id) { let _ = wv.set_focus(); }
+        }
     }
     melden(app);
 }
@@ -102,6 +113,7 @@ fn rescool_skript() -> String {
           version: {v:?},
           modus: (m) => window.__TAURI_INTERNALS__.invoke("onyx_modus", {{ art: String((m && m.art) || "frei"), fach: String((m && m.fach) || ""), seiten: ((m && m.seiten) || []).map(String) }}),
           pruefung: () => window.__TAURI_INTERNALS__.invoke("onyx_pruefung"),
+          browser: (adresse) => window.__TAURI_INTERNALS__.invoke("onyx_browser", {{ adresse: String(adresse || "") }}),
         }});
       }}
     "#, s = srv(), v = VERSION)
@@ -110,7 +122,7 @@ fn rescool_skript() -> String {
 /// Neuen Tab anlegen (async aufrufen: Webansichten entstehen auf dem Hauptthread)
 fn tab_anlegen(app: &tauri::AppHandle, id: String, ziel: url::Url) -> Result<(), String> {
     let fenster = app.get_window("onyx").ok_or("Fenster fehlt")?;
-    let (pos, groesse) = bereich(app).ok_or("Fenstergrösse unbekannt")?;
+    let (pos, groesse) = bereich(app, &id).ok_or("Fenstergrösse unbekannt")?;
     let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
     let (t1, t3) = (id.clone(), id.clone());
     let start = id == START;
@@ -206,6 +218,21 @@ async fn onyx_oeffnen(app: tauri::AppHandle, eingabe: String, neu: bool) -> Resu
 #[tauri::command]
 async fn onyx_tab_zeigen(app: tauri::AppHandle, id: String) { zeigen(&app, &id); }
 
+/// Vom RESCOOL-Desktop: Onyx öffnen. Mit Adresse als neuer Tab (wenn erlaubt), ohne Adresse zum letzten offenen Tab
+/// oder in einen neuen, leeren Tab.
+#[tauri::command]
+async fn onyx_browser(app: tauri::AppHandle, adresse: String) -> Result<(), String> {
+    if adresse.trim().is_empty() {
+        let letzter = app.state::<Zustand>().tabs.lock().unwrap().liste.iter().rev().find(|t| t.id != START).map(|t| t.id.clone());
+        if let Some(id) = letzter { zeigen(&app, &id); return Ok(()); }
+        return neuer_tab(&app, "about:blank").await;
+    }
+    let ziel = modus::aus_eingabe(&adresse, SUCHE).ok_or("Ungültige Adresse")?;
+    if modus::ist_rescool(&ziel, srv()) { return Ok(()); }
+    if !modus::darf(&modus(&app), &ziel, srv()) { hinweis(&app, "In der Lektion nicht freigegeben."); return Err("In der Lektion nicht freigegeben.".into()); }
+    neuer_tab(&app, &ziel).await
+}
+
 #[tauri::command]
 async fn onyx_tab_schliessen(app: tauri::AppHandle, id: String) { tab_schliessen(&app, &id); }
 
@@ -254,15 +281,16 @@ async fn onyx_pruefung(app: tauri::AppHandle) -> Result<(), String> {
 pub fn starten(ctx: tauri::Context<tauri::Wry>) {
     tauri::Builder::default()
         .manage(Zustand { tabs: Mutex::new(Tabs::default()), modus: Mutex::new(Modus::Frei) })
-        .invoke_handler(tauri::generate_handler![onyx_stand, onyx_oeffnen, onyx_tab_zeigen, onyx_tab_schliessen, onyx_zurueck, onyx_vor, onyx_neu_laden, onyx_modus, onyx_pruefung])
+        .invoke_handler(tauri::generate_handler![onyx_stand, onyx_oeffnen, onyx_tab_zeigen, onyx_tab_schliessen, onyx_zurueck, onyx_vor, onyx_neu_laden, onyx_modus, onyx_pruefung, onyx_browser])
         .setup(|app| {
             let h = app.handle().clone();
             // Nur die RESCOOL-Seite im ersten Tab darf den Modus melden und die Lernumgebung starten
             h.add_capability(CapabilityBuilder::new("rescool").remote(format!("{}/*", srv())).webview(START)
-                .permission("allow-onyx-modus").permission("allow-onyx-pruefung"))?;
+                .permission("allow-onyx-modus").permission("allow-onyx-pruefung").permission("allow-onyx-browser"))?;
             let fenster = tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL").inner_size(1280.0, 820.0).min_inner_size(720.0, 480.0).maximized(true).build()?;
             let g = fenster.inner_size()?.to_logical::<f64>(fenster.scale_factor()?);
-            fenster.add_child(WebviewBuilder::new("leiste", WebviewUrl::App("index.html".into())), LogicalPosition::new(0.0, 0.0), LogicalSize::new(g.width, LEISTE))?;
+            let leiste = fenster.add_child(WebviewBuilder::new("leiste", WebviewUrl::App("index.html".into())), LogicalPosition::new(0.0, 0.0), LogicalSize::new(g.width, LEISTE))?;
+            let _ = leiste.hide(); // erst sichtbar, wenn eine Webseite offen ist
             let start: url::Url = format!("{}/", srv()).parse()?;
             let h2 = h.clone();
             tauri::async_runtime::spawn(async move { if let Err(e) = tab_anlegen(&h2, START.into(), start) { crate::protokoll(&format!("RESCOOL-Tab: {e}")); } });
