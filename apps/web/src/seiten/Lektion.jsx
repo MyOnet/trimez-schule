@@ -90,7 +90,7 @@ function Starten({ uid, vorlage, klasse, gestartet }) {
       </section>
       <label className="haken"><input type="checkbox" checked={rechner} onChange={(e) => setRechner(e.target.checked)} /><span><b>Taschenrechner</b><small>Wissenschaftlicher Rechner auf der Lektionsseite</small></span></label>
       <label className="haken"><input type="checkbox" checked={nb} onChange={(e) => setNb(e.target.checked)} /><span><b>Kursnotizbuch</b><small>Die Klasse kann das Notizbuch dieses Fachs öffnen. Alle anderen Notizbücher sind während der Lektion zu.</small></span></label>
-      <label className="haken"><input type="checkbox" checked={lu} onChange={(e) => setLu(e.target.checked)} /><span><b>Lernumgebung verlangen</b><small>Wer im Browser ist, wird markiert und sieht einen Hinweis, die Lernumgebung zu öffnen.</small></span></label>
+      <label className="haken"><input type="checkbox" checked={lu} onChange={(e) => setLu(e.target.checked)} /><span><b>Gesperrt (Lernumgebung)</b><small>Die RESCOOL-App der Klasse wechselt in den gesperrten Modus: keine anderen Programme, keine Tastenkombinationen zum Verlassen. Erst wenn Sie die Lektion beenden oder jemanden entlassen, geht es normal weiter. Wer nur im Browser ist, wird markiert.</small></span></label>
       <div className="reihe" style={{ justifyContent: "flex-end" }}><button className="knopf haupt-knopf gross-knopf" onClick={starten} disabled={laeuft}>Lektion starten</button></div>
     </div>
   </div>;
@@ -139,7 +139,7 @@ function Laufend({ lid, uid, kurz, beendet }) {
     <ul className="lk-kacheln" aria-label="Schülerinnen und Schüler">
       {d.schueler.map((s) => {
         const x = s.teilnahme, online = x && x.online;
-        const zustand = !x ? "fehlt" : !online ? "weg" : x.modus === "gesperrt" ? "app" : "browser";
+        const zustand = !x ? "fehlt" : x.verlassen ? "verlassen" : !online ? "weg" : x.modus === "gesperrt" ? "app" : "browser";
         const flags = [];
         if (online && !x.sichtbar) flags.push(<span key="h" className="lk-flag">anderes Fenster</span>);
         if (online && l.anstoss && !x.gesehen) flags.push(<span key="g" className="lk-flag">noch nicht offen</span>);
@@ -147,8 +147,9 @@ function Laufend({ lid, uid, kurz, beendet }) {
         if (x && x.warnungen > 0) flags.push(<span key="w" className="warn-chip" title={`Zuletzt ${uhrzeit(x.warnung_zuletzt)}`}>{x.warnungen}× {WARN[x.warnung_art] || x.warnung_art}</span>);
         return <li key={s.id} className={"lk-kachel " + zustand}>
           <b>{s.vorname} {s.nachname}</b>
-          <span className="lk-wie">{zustand === "fehlt" ? "noch nicht da" : zustand === "weg" ? `weg, ${wann(x.letzte_aktivitaet)}` : zustand === "app" ? `Lernumgebung, ${x.plattform === "macos" ? "Mac" : "Windows"}` : "Browser"}</span>
+          <span className="lk-wie">{zustand === "verlassen" ? `Lernumgebung verlassen, ${wann(x.letzte_aktivitaet)}` : zustand === "fehlt" ? "noch nicht da" : zustand === "weg" ? `weg, ${wann(x.letzte_aktivitaet)}` : zustand === "app" ? `Lernumgebung, ${x.plattform === "macos" ? "Mac" : "Windows"}` : "Browser"}</span>
           {flags.length > 0 && <span className="lk-flags">{flags}</span>}
+          {l.lernumgebung && x && <button className="knopf klein-knopf leise-knopf lk-entlassen" onClick={() => tun(() => api(`/api/lektionen/${lid}/entlassen`, { methode: "POST", daten: { schueler_id: s.id, zurueck: !!x.entlassen } }), x.entlassen ? `${s.vorname} muss wieder in der Lernumgebung bleiben.` : `${s.vorname} darf die Lernumgebung verlassen.`)}>{x.entlassen ? "Entlassen ✓ (zurückholen)" : "Entlassen"}</button>}
         </li>;
       })}
     </ul>
@@ -169,7 +170,7 @@ function SeitenDialog({ offen, zu, l, speichern }) {
       <SeitenListe seiten={seiten} setSeiten={setSeiten} onEntwurf={setEntwurf} />
       <label className="haken"><input type="checkbox" checked={rechner} onChange={(e) => setRechner(e.target.checked)} /><span><b>Taschenrechner</b></span></label>
       <label className="haken"><input type="checkbox" checked={nb} onChange={(e) => setNb(e.target.checked)} /><span><b>Kursnotizbuch</b></span></label>
-      <label className="haken"><input type="checkbox" checked={lu} onChange={(e) => setLu(e.target.checked)} /><span><b>Lernumgebung verlangen</b></span></label>
+      <label className="haken"><input type="checkbox" checked={lu} onChange={(e) => setLu(e.target.checked)} /><span><b>Gesperrt (Lernumgebung)</b></span></label>
       <div className="reihe" style={{ justifyContent: "flex-end" }}><button className="knopf leise-knopf" onClick={zu}>Abbrechen</button><button className="knopf haupt-knopf" onClick={() => speichern({ seiten: mitEntwurf(seiten, entwurf), rechner, lernumgebung: lu, notizbuch: nb })}>Speichern</button></div>
     </div>
   </Dialog>;

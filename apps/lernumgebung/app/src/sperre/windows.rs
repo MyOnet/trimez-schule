@@ -60,9 +60,19 @@ unsafe extern "system" fn tastatur_hook(code: i32, wparam: WPARAM, lparam: LPARA
             super::desktop::zurueck();
             std::process::exit(0);
         }
+        let umschalt = UMSCHALT.load(Ordering::SeqCst);
+        // Gesperrt: alles, womit man das Fenster wechseln, schliessen, neu laden, drucken oder Werkzeuge öffnen könnte.
+        // Bearbeiten (Strg+C/V/X/Z/Y/A, Strg+B/I/U) bleibt erlaubt. Strg+Alt+Entf und die Ein/Aus-Taste kann Windows
+        // keiner App überlassen; der eigene Desktop und die Meldung an die Lehrperson decken diesen Fall ab.
+        let f_taste = (0x70..=0x87).contains(&vk); // F1 bis F24
         let sperren = vk == VK_LWIN.0 || vk == VK_RWIN.0 || vk == VK_APPS.0 || vk == VK_SNAPSHOT.0
-            || (alt && (vk == VK_TAB.0 || vk == VK_ESCAPE.0 || vk == VK_F4.0))
-            || (strg && vk == VK_ESCAPE.0);
+            || vk == 0xA6 || vk == 0xA7 || vk == 0xA8 || vk == 0xAC || vk == 0xB4 || vk == 0xB5 || vk == 0xB6 || vk == 0xB7 // Browser-, Mail- und App-Tasten
+            || f_taste
+            || (alt && (vk == VK_TAB.0 || vk == VK_ESCAPE.0 || vk == VK_F4.0 || vk == 0x20 || vk == 0x25 || vk == 0x27 || vk == 0x24 || vk == 0x0D))
+            || (strg && vk == VK_ESCAPE.0)
+            || (strg && umschalt && vk == VK_ESCAPE.0)
+            || (strg && matches!(vk, 0x4E | 0x50 | 0x4F | 0x53 | 0x52 | 0x57 | 0x54 | 0x4A | 0x48 | 0x47 | 0x46 | 0x4C | 0x44 | 0x45 | 0x4B | 0x4D | 0xBB | 0xBD | 0x6B | 0x6D))
+            || (strg && umschalt && matches!(vk, 0x49 | 0x43 | 0x4A | 0x55 | 0x44 | 0x42));
         if sperren { return LRESULT(1); }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }

@@ -163,7 +163,11 @@ function LektionImHintergrund({ oeffnen }) {
           const laeuft = x && !x.beendet;
           await onyx.modus(laeuft ? { art: "lektion", fach: jetzt.fach, seiten: (x.seiten || []).map((s) => s.url) } : { art: "frei" }).catch(() => {});
           // Verlangt die Lehrperson die Sperre, wechselt die App in den gesperrten Modus (einmal pro Lektion)
-          if (laeuft && x.lernumgebung && x.lernumgebung.pflicht && uebergeben !== jetzt.id) { uebergeben = jetzt.id; onyx.pruefung().catch(() => {}); }
+          if (laeuft && x.lernumgebung && x.lernumgebung.pflicht && uebergeben !== jetzt.id) {
+            // Nur wenn der Server die Sperre wirklich verlangt (wer entlassen wurde, bleibt im normalen Modus)
+            const p = await api("/api/lernumgebung/pflicht").catch(() => null);
+            if (p && p.pflicht) { uebergeben = jetzt.id; onyx.pruefung().catch(() => {}); }
+          }
         }
         letzte = jetzt ? jetzt.id : null;
       } catch { /* nächster Versuch in ein paar Sekunden */ }
@@ -201,12 +205,39 @@ function LernumgebungTabs() {
   </nav>;
 }
 
-// In der Lernumgebung: immer ein Weg hinaus (ausser während einer Prüfung; dann verweigert die App das Beenden ohnehin)
-function LernumgebungSchliessen() {
-  const ort = useLocation();
+// Gesperrte Lernumgebung (Prüfung oder Lektion mit Sperre): Es gibt keinen Knopf zum Verlassen.
+// Die App fragt alle paar Sekunden den Server, ob sie gesperrt bleiben muss. Erst wenn die Prüfung abgegeben ist,
+// die Lektion endet oder die Lehrperson die Person entlässt, kehrt die App von selbst in den normalen Modus zurück.
+// Während einer Prüfung führt sie immer zur Prüfung zurück.
+function LernumgebungWache() {
   const lu = typeof window !== "undefined" ? window.trimezLernumgebung : undefined;
-  if (!lu || /\/pruefung\//.test(ort.pathname)) return null;
-  return <button className="lu-schliessen" onClick={() => lu.beenden().catch((x) => alert(String(x)))}>Lernumgebung schliessen</button>;
+  const [fertig, setFertig] = useState(null);
+  useEffect(() => {
+    if (!lu) return;
+    let aus = false, gesehen = false, beendet = false;
+    const start = Date.now();
+    const pruefen = async () => {
+      const m = /^\/s\/([^/]+)/.exec(location.pathname);
+      if (!m || /\/anmelden$/.test(location.pathname)) return; // noch nicht angemeldet: nichts ändern
+      try {
+        const p = await api("/api/lernumgebung/pflicht");
+        if (aus || beendet) return;
+        await lu.status(!!p.pflicht).catch(() => {});
+        if (p.pflicht) {
+          gesehen = true;
+          if (p.grund === "pruefung" && !location.pathname.endsWith(p.ziel)) location.assign(`/s/${m[1]}${p.ziel}`);
+        } else if (gesehen || Date.now() - start > 60000) {
+          beendet = true;
+          setFertig(gesehen ? "Fertig. RESCOOL kehrt in den normalen Modus zurück …" : "RESCOOL kehrt in den normalen Modus zurück …");
+          setTimeout(() => lu.beenden().catch(() => { beendet = false; setFertig(null); }), 2500);
+        }
+      } catch { /* abgemeldet oder offline: gesperrt bleiben, nächster Versuch gleich */ }
+    };
+    pruefen(); const t = setInterval(pruefen, 4000);
+    return () => { aus = true; clearInterval(t); };
+  }, []);
+  if (!fertig) return null;
+  return <div className="lu-fertig" role="status"><b>{fertig}</b></div>;
 }
 
 export default function App() {
@@ -215,7 +246,7 @@ export default function App() {
       <BrowserRouter>
         <RahmenWaechter />
         {!IM_FENSTER && <LernumgebungTabs />}
-        {!IM_FENSTER && <LernumgebungSchliessen />}
+        {!IM_FENSTER && <LernumgebungWache />}
         <Routes>
           <Route path="/" element={<Start />} />
           <Route path="/s/:kurz/anmelden" element={<Anmelden />} />

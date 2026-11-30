@@ -34,13 +34,11 @@ export default function LektionSchueler() {
     document.addEventListener("visibilitychange", sofort); window.addEventListener("focus", sofort); window.addEventListener("blur", sofort);
     return () => { aus = true; clearInterval(t); document.removeEventListener("visibilitychange", sofort); window.removeEventListener("focus", sofort); window.removeEventListener("blur", sofort); };
   }, [lid]);
-  // Lernumgebung: Während die Lektion sie verlangt, lässt sich die App nicht schliessen; angehalten: Hilfsmittel-Fenster zu
+  // Lernumgebung: angehalten = Hilfsmittel-Fenster zu. Ob die App gesperrt bleibt, entscheidet allein der Server (LernumgebungWache in App.jsx).
   useEffect(() => {
     if (!LU || !d) return;
-    LU.status(!d.beendet && d.lernumgebung.pflicht).catch(() => {});
     if (d.angehalten && LU.hilfsmittelSchliessen) LU.hilfsmittelSchliessen().catch(() => {});
-  }, [d && d.beendet, d && d.lernumgebung && d.lernumgebung.pflicht, d && d.angehalten]);
-  useEffect(() => () => { if (LU) LU.status(false).catch(() => {}); }, []);
+  }, [d && d.angehalten]);
 
   if (!d) return <Laden zustand={{ daten: null, fehler }}>{() => null}</Laden>;
   const seiteOeffnen = (url) => { if (LU) LU.seiteOeffnen(url).catch((x) => alert(String(x))); else window.open(url, "_blank", "noopener"); };
@@ -55,7 +53,7 @@ export default function LektionSchueler() {
     </div>
 
     {d.beendet ? <div className="leer"><b>Die Lektion ist beendet</b><span>Das Material der Klasse finden Sie weiterhin unter Material.</span>
-      <div className="reihe"><Link className="knopf" to={`/s/${kurz}/unterricht/${d.unterricht_id}/material`}>Zum Material</Link>{LU && <button className="knopf" onClick={() => LU.beenden().catch((x) => alert(String(x)))}>Lernumgebung schliessen</button>}</div></div> : <>
+      <div className="reihe"><Link className="knopf" to={`/s/${kurz}/unterricht/${d.unterricht_id}/material`}>Zum Material</Link></div></div> : <>
       {d.lernumgebung.pflicht && !LU && <div className="hinweis" style={{ marginBottom: 18 }}><span><b>Ihre Lehrperson möchte, dass Sie die Lernumgebung verwenden.</b> Öffnen Sie die App «RESCOOL Lernumgebung» und melden Sie sich dort an. <Link to={`/s/${kurz}/lernumgebung`}>So geht es</Link></span></div>}
 
       {d.anstoss ? <Anstoss a={d.anstoss} seiteOeffnen={seiteOeffnen} /> :

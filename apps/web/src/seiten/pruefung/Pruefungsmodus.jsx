@@ -20,8 +20,6 @@ export default function Pruefungsmodus() {
     catch (e) { if (e.status === 401) nav(`/s/${kurz}/anmelden`); else setFehler(e); }
   }, [vid, kurz, nav]);
   useEffect(() => { laden(); }, [laden]);
-  // Der App melden, ob gerade geschrieben wird (dann lässt sie sich nicht schliessen)
-  useEffect(() => { if (LU && d) LU.status(d.status === "laeuft").catch(() => {}); }, [d]);
   if (fehler && fehler.feld === "lernumgebung") return <LernumgebungNoetig text={fehler.message} kurz={kurz} />;
   if (fehler) return <div className="pm-voll"><div className="hinweis fehler">{fehler.message}</div></div>;
   if (!d) return <div className="pm-voll"><p className="leise">Prüfung wird geladen …</p></div>;

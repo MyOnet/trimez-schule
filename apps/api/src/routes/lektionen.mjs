@@ -133,12 +133,41 @@ export default async function (app) {
     const m = new Map(t.map((x) => [x.schueler_id, x]));
     return { lektion: fuerLp(l), jetzt: new Date(), schueler: schueler.map((s) => {
       const x = m.get(s.id);
-      return { ...s, teilnahme: x ? { online: x.still_s <= ONLINE_S, modus: x.modus, plattform: x.plattform, app_version: x.app_version, sichtbar: x.sichtbar,
+      const online = !!x && x.still_s <= ONLINE_S;
+      // Verlassen: war in der gesperrten Lernumgebung, meldet sich nicht mehr und wurde nicht entlassen
+      const verlassen = !!x && !online && l.lernumgebung && x.modus === "gesperrt" && !x.entlassen_am;
+      return { ...s, teilnahme: x ? { online, verlassen, entlassen: !!x.entlassen_am, modus: x.modus, plattform: x.plattform, app_version: x.app_version, sichtbar: x.sichtbar,
         gesehen: !l.anstoss || x.gesehen_nr >= l.anstoss.nr, letzte_aktivitaet: x.letzte_aktivitaet, warnungen: x.warnungen, warnung_art: x.warnung_art, warnung_zuletzt: x.warnung_zuletzt } : null };
     }) };
   }));
 
+  // Einzelne Person vorzeitig entlassen (sie darf die gesperrte Lernumgebung verlassen) oder zurückholen
+  app.post("/api/lektionen/:id/entlassen", geschuetzt(async (req, res, q) => {
+    const l = offen(await lektionFuerLp(q, req.ctx, req.params.id));
+    const sid = id(req.body && req.body.schueler_id);
+    if (!(await schuelerVon(q, l.unterricht_id)).some((s) => s.id === sid)) fehler(404, "Diese Person gehört nicht zur Lektion.");
+    const zurueck = !!(req.body && req.body.zurueck);
+    await q(`INSERT INTO lektion_teilnahme (lektion_id, schueler_id, entlassen_am) VALUES ($1,$2,${zurueck ? "NULL" : "now()"})
+      ON CONFLICT (lektion_id, schueler_id) DO UPDATE SET entlassen_am = ${zurueck ? "NULL" : "now()"}`, [l.id, sid]);
+    await protokolliere(q, req, zurueck ? "lektion.zurueckgeholt" : "lektion.entlassen", "lektion", l.id, null, { schueler_id: sid });
+    return { ok: true };
+  }));
+
   /* ========== Schüler/in ========== */
+  // Muss die Lernumgebung gerade gesperrt bleiben? Die App fragt alle paar Sekunden. Nur der Server entscheidet:
+  // laufende Prüfung (nicht abgegeben) oder laufende Lektion, die die Lernumgebung verlangt (ausser die Lehrperson hat entlassen).
+  app.get("/api/lernumgebung/pflicht", geschuetzt(async (req, res, q) => {
+    if (!req.ctx.rollen.has("schueler")) return { pflicht: false };
+    const [v] = await q(`SELECT v.id, p.titel FROM versuch v JOIN pruefung p ON p.id = v.pruefung_id
+      WHERE v.schueler_id = $1 AND v.status = 'laeuft' AND p.status = 'laeuft' ORDER BY v.gestartet_am DESC LIMIT 1`, [req.ctx.personId]);
+    if (v) return { pflicht: true, grund: "pruefung", titel: v.titel, ziel: `/pruefung/${v.id}` };
+    const [l] = await q(`SELECT l.id, f.name AS fach FROM lektion l JOIN unterricht u ON u.id = l.unterricht_id JOIN fach f ON f.id = u.fach_id
+      LEFT JOIN lektion_teilnahme t ON t.lektion_id = l.id AND t.schueler_id = $2
+      WHERE l.unterricht_id = ANY($1) AND l.lernumgebung AND ${LAUFEND} AND t.entlassen_am IS NULL ORDER BY l.gestartet_am DESC LIMIT 1`, [[...req.ctx.unterricht], req.ctx.personId]);
+    if (l) return { pflicht: true, grund: "lektion", titel: l.fach, ziel: `/lektion/${l.id}` };
+    return { pflicht: false };
+  }));
+
   app.get("/api/meine-lektionen", geschuetzt(async (req, res, q) => {
     if (!req.ctx.rollen.has("schueler")) return { laufend: [] };
     const laufend = await q(`SELECT l.id, l.gestartet_am, l.lernumgebung, k.name AS klasse, f.name AS fach, f.farbe, p.vorname AS lp_vorname, p.nachname AS lp_nachname

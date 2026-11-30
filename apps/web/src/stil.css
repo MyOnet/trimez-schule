@@ -831,3 +831,9 @@ body.lu-mit-tabs .datei-ansicht { top: 46px; }
 @keyframes einblenden { from { opacity: 0; transform: translateY(10px); } }
 .haupt.voll.eingebettet { height: 100%; }
 .haupt.voll.eingebettet .nb-app { height: 100vh; }
+
+/* Gesperrte Lernumgebung: kehrt von selbst zurück, sobald der Server es erlaubt */
+.lu-fertig { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(12, 18, 64, .82); color: #fff; font: 700 1.4rem var(--titel); text-align: center; padding: 24px; backdrop-filter: blur(6px); }
+.lk-kachel.verlassen { border-color: var(--rot); background: var(--rot-hell); }
+.lk-kachel.verlassen::before { background: var(--rot); } .lk-kachel.verlassen .lk-wie { color: var(--rot); font-weight: 800; }
+.lk-kachel .lk-entlassen { margin-top: 6px; justify-self: start; }
