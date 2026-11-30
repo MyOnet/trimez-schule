@@ -2,11 +2,11 @@
 //! Die Liste ist bewusst vorsichtig: Sie trifft Programme, deren einziger Zweck in der Prüfung Betrug wäre.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Art { Fernsteuerung, Aufnahme, Nachrichten, Virtualisierung, Entwicklerwerkzeug, Makro }
+pub enum Art { Fernsteuerung, Aufnahme, Nachrichten, Virtualisierung, Entwicklerwerkzeug, Makro, KiHelfer }
 
 impl Art {
     pub fn name(self) -> &'static str {
-        match self { Art::Fernsteuerung => "Fernsteuerung", Art::Aufnahme => "Bildschirmaufnahme", Art::Nachrichten => "Nachrichten", Art::Virtualisierung => "virtuelle Maschine", Art::Entwicklerwerkzeug => "Entwicklerwerkzeug", Art::Makro => "Tastatur-Makro" }
+        match self { Art::Fernsteuerung => "Fernsteuerung", Art::Aufnahme => "Bildschirmaufnahme", Art::Nachrichten => "Nachrichten", Art::Virtualisierung => "virtuelle Maschine", Art::Entwicklerwerkzeug => "Entwicklerwerkzeug", Art::Makro => "Tastatur-Makro", Art::KiHelfer => "KI-Helfer" }
     }
 }
 
@@ -24,6 +24,14 @@ const LISTE: &[(&str, Art)] = &[
     ("autohotkey", Art::Makro), ("autohotkey64", Art::Makro), ("autohotkeyu64", Art::Makro), ("autoit3", Art::Makro), ("tinytask", Art::Makro), ("macrorecorder", Art::Makro),
     ("phrase express", Art::Makro), ("phraseexpress", Art::Makro), ("beeftext", Art::Makro), ("espanso", Art::Makro), ("powertoys.keyboardmanagerengine", Art::Makro),
     ("keyboard maestro engine", Art::Makro), ("karabiner_grabber", Art::Makro), ("bettertouchtool", Art::Makro), ("textexpander", Art::Makro),
+    // KI-Helfer und «unsichtbare» Pruefungs-/Interview-Betrugsprogramme (legen Antworten als Overlay ueber den Bildschirm)
+    ("cluely", Art::KiHelfer), ("interviewcoder", Art::KiHelfer), ("interview coder", Art::KiHelfer), ("lockedinai", Art::KiHelfer), ("lockedin ai", Art::KiHelfer),
+    ("leetcodewizard", Art::KiHelfer), ("leetcode wizard", Art::KiHelfer), ("finalroundai", Art::KiHelfer), ("final round ai", Art::KiHelfer), ("cheatingdaddy", Art::KiHelfer), ("cheating daddy", Art::KiHelfer),
+    ("ultracode", Art::KiHelfer), ("chatgpt", Art::KiHelfer), ("perplexity", Art::KiHelfer), ("claude", Art::KiHelfer),
+    // weitere Fernsteuerung und Bildschirm-Teilen
+    ("mstsc", Art::Fernsteuerung), ("ultraviewer", Art::Fernsteuerung), ("supremo", Art::Fernsteuerung), ("gotomypc", Art::Fernsteuerung), ("dwservice", Art::Fernsteuerung), ("dwagent", Art::Fernsteuerung),
+    ("snagit32", Art::Aufnahme), ("xsplit", Art::Aufnahme), ("streamlabs", Art::Aufnahme), ("screenpresso", Art::Aufnahme),
+    ("skype", Art::Nachrichten), ("wechat", Art::Nachrichten), ("viber", Art::Nachrichten), ("element", Art::Nachrichten), ("threema", Art::Nachrichten),
     ("cheatengine", Art::Entwicklerwerkzeug), ("x64dbg", Art::Entwicklerwerkzeug), ("ollydbg", Art::Entwicklerwerkzeug), ("wireshark", Art::Entwicklerwerkzeug), ("fiddler", Art::Entwicklerwerkzeug),
 ];
 
@@ -76,6 +84,12 @@ mod tests {
         assert_eq!(t.len(), 5);
         assert_eq!(t[0].1, Art::Makro);
         assert_eq!(t[1].1, Art::Virtualisierung);
+    }
+    #[test]
+    fn ki_helfer_und_overlays() {
+        let t = verbotene(["Cluely.exe", "InterviewCoder.exe", "LeetCodeWizard.exe", "ChatGPT.exe"]);
+        assert_eq!(t.len(), 4);
+        assert!(t.iter().all(|(_, a)| *a == Art::KiHelfer));
     }
     #[test]
     fn keine_falschen_treffer() {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-onyx-tab-schliessen"
+description = "Enables the onyx_tab_schliessen command without any pre-configured scope."
+commands.allow = ["onyx_tab_schliessen"]
+
+[[permission]]
+identifier = "deny-onyx-tab-schliessen"
+description = "Denies the onyx_tab_schliessen command without any pre-configured scope."
+commands.deny = ["onyx_tab_schliessen"]

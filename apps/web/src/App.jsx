@@ -145,12 +145,14 @@ function Bereich() {
 // In der Lernumgebung: Die laufende Lektion gilt auf jeder Seite, nicht erst auf der Lektionsseite.
 // Der regelmässige Abruf liefert der App die erlaubten Seiten (und meldet der Lehrperson, dass man dabei ist).
 // Endet die Lektion, holt ein letzter Abruf «beendet», damit die App die Seiten wieder sperrt.
+// Im Schulbrowser Onyx gilt dasselbe: Läuft eine Lektion, meldet die Seite Fach und freigegebene Seiten an Onyx.
 function LektionImHintergrund({ kurz }) {
   const lu = typeof window !== "undefined" ? window.trimezLernumgebung : undefined;
+  const onyx = typeof window !== "undefined" ? window.rescoolOnyx : undefined;
   const ort = useLocation();
   const [l, setL] = useState(null);
   useEffect(() => {
-    if (!lu) return;
+    if (!lu && !onyx) return;
     let aus = false, letzte = null;
     const pruefen = async () => {
       try {
@@ -159,15 +161,21 @@ function LektionImHintergrund({ kurz }) {
         if (aus) return;
         setL(jetzt);
         // Auf einer Lektionsseite fragt die Seite selbst ab; sonst würden zwei Lektionen abwechselnd die erlaubten Seiten setzen
-        if (jetzt && !/\/lektion\/[0-9a-f-]{36}/.test(location.pathname)) await api(`/api/lektionen/${jetzt.id}?puls=1&sichtbar=${document.hasFocus() ? 1 : 0}`);
-        if (!jetzt && letzte) await api(`/api/lektionen/${letzte}`);
+        if (lu) {
+          if (jetzt && !/\/lektion\/[0-9a-f-]{36}/.test(location.pathname)) await api(`/api/lektionen/${jetzt.id}?puls=1&sichtbar=${document.hasFocus() ? 1 : 0}`);
+          if (!jetzt && letzte) await api(`/api/lektionen/${letzte}`);
+        }
+        if (onyx) {
+          const x = jetzt ? await api(`/api/lektionen/${jetzt.id}`) : null;
+          await onyx.modus(x && !x.beendet ? { art: "lektion", fach: jetzt.fach, seiten: (x.seiten || []).map((s) => s.url) } : { art: "frei" }).catch(() => {});
+        }
         letzte = jetzt ? jetzt.id : null;
       } catch { /* nächster Versuch in ein paar Sekunden */ }
     };
     pruefen(); const t = setInterval(pruefen, 5000);
     return () => { aus = true; clearInterval(t); };
   }, []);
-  if (!lu || !l || ort.pathname.includes(`/lektion/${l.id}`)) return null;
+  if ((!lu && !onyx) || !l || ort.pathname.includes(`/lektion/${l.id}`)) return null;
   return <Link className="lektion-leiste" to={`/s/${kurz}/lektion/${l.id}`}><b>Lektion läuft: {l.fach} bei {l.lp_vorname} {l.lp_nachname}</b><span>Zur Lektion</span></Link>;
 }
 

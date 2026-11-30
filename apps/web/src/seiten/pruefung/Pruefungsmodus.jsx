@@ -196,6 +196,20 @@ function Quittung({ d, kurz }) {
 // Prüfung verlangt die Lernumgebung, die Seite läuft aber im normalen Browser (oder in einer veralteten App)
 function LernumgebungNoetig({ text, kurz }) {
   const nav = useNavigate();
+  const onyx = typeof window !== "undefined" ? window.rescoolOnyx : undefined; // im Schulbrowser Onyx
+  const [onyxFehler, setOnyxFehler] = useState(null);
+  const [gestartet, setGestartet] = useState(false);
+  if (onyx) return (
+    <div className="pm-voll">
+      <div className="quittung" style={{ textAlign: "left", justifyItems: "start" }}>
+        <span className="wappen"><Marke /></span>
+        <h1 style={{ fontSize: "1.5rem" }}>Diese Prüfung läuft in der Lernumgebung</h1>
+        <p>Onyx öffnet dafür die gesperrte RESCOOL Lernumgebung. Melde dich dort an und gib den Code von der Tafel ein.</p>
+        {onyxFehler && <div className="hinweis fehler">{onyxFehler}</div>}
+        {gestartet && !onyxFehler && <div className="hinweis">Die Lernumgebung startet. Das kann ein paar Sekunden dauern.</div>}
+        <div className="reihe"><button className="knopf haupt-knopf" onClick={() => { setOnyxFehler(null); onyx.pruefung().then(() => setGestartet(true)).catch((x) => setOnyxFehler(String(x))); }}>Lernumgebung öffnen</button><button className="knopf" onClick={() => nav(`/s/${kurz}/lernumgebung`)}>Installieren</button></div>
+      </div>
+    </div>);
   return (
     <div className="pm-voll">
       <div className="quittung" style={{ textAlign: "left", justifyItems: "start" }}>

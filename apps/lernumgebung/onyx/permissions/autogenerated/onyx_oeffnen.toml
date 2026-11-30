@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-onyx-oeffnen"
+description = "Enables the onyx_oeffnen command without any pre-configured scope."
+commands.allow = ["onyx_oeffnen"]
+
+[[permission]]
+identifier = "deny-onyx-oeffnen"
+description = "Denies the onyx_oeffnen command without any pre-configured scope."
+commands.deny = ["onyx_oeffnen"]

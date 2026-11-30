@@ -17,6 +17,9 @@ if [ "$(psql_su -c "SELECT 1 FROM pg_roles WHERE rolname='schule_owner'")" != "1
   psql_su -c "CREATE DATABASE schule OWNER schule_owner"
 fi
 
+# Ohne eigenen Schlüssel (z. B. eigener Testserver): bei jedem Start einen zufälligen erzeugen. Die Testdaten sind danach ohnehin neu.
+export APP_SECRET="${APP_SECRET:-$(head -c 32 /dev/urandom | base64)}"
+
 export DATABASE_OWNER_URL="postgres://schule_owner:container-owner@127.0.0.1/schule"
 export DATABASE_URL="postgres://schule_app:container-app@127.0.0.1/schule"
 node packages/db/migrate.mjs

@@ -1,0 +1,16 @@
+[package]
+name = "rescool-onyx"
+version.workspace = true
+edition.workspace = true
+description = "RESCOOL Onyx: Schulbrowser. Frei surfen, in der Lektion nur freigegebene Seiten, Prüfungen in der Lernumgebung"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+lernumgebung-kern = { path = "../kern" }
+tauri = { version = "2", features = ["unstable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+dirs = "6"

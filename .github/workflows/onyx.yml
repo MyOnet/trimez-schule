@@ -1,0 +1,48 @@
+# Baut RESCOOL Onyx (Schulbrowser) für Windows und macOS und legt die Installationsdateien als Artefakte ab.
+# Optionales Geheimnis: ONYX_SERVER (z. B. https://test.rescool.ch). Ohne: «server.txt» neben der App, sonst der Testserver.
+# Prüfungen öffnet Onyx in der installierten RESCOOL Lernumgebung (eigener Workflow «Lernumgebung»).
+name: Onyx
+on:
+  workflow_dispatch:
+  push:
+    tags: ["onyx-v*"]
+jobs:
+  kern:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p lernumgebung-kern
+        working-directory: apps/lernumgebung
+  bauen:
+    needs: kern
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            ziel: x86_64-pc-windows-msvc
+          - os: macos-latest
+            ziel: universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Symbole erzeugen
+        run: npx --yes @tauri-apps/cli@2 icon icons/icon_1024.png
+        working-directory: apps/lernumgebung/onyx
+      - name: Bauen
+        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.ziel }}
+        working-directory: apps/lernumgebung/onyx
+        env:
+          ONYX_SERVER: ${{ secrets.ONYX_SERVER }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onyx-${{ matrix.os }}
+          path: |
+            apps/lernumgebung/target/*/release/bundle/nsis/*.exe
+            apps/lernumgebung/target/*/release/bundle/dmg/*.dmg

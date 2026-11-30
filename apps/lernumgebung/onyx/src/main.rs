@@ -1,0 +1,297 @@
+// RESCOOL Onyx: der Schulbrowser.
+// Ein normales Fenster mit eigener Leiste (Tabs, Adressleiste, Modus) und einer Webansicht pro Tab darunter.
+// Der erste Tab ist immer RESCOOL. Die RESCOOL-Seite meldet, ob eine Lektion läuft: Dann gelten nur noch die
+// freigegebenen Seiten. Prüfungen laufen nicht hier, sondern in der gesperrten RESCOOL Lernumgebung.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use lernumgebung_kern::modus::{self, Modus};
+use std::sync::{Mutex, OnceLock};
+use tauri::ipc::CapabilityBuilder;
+use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Höhe der Leiste (logische Pixel; gleich wie --leiste in ui/index.html)
+const LEISTE: f64 = 92.0;
+const MAX_TABS: usize = 12;
+const SUCHE: &str = "https://duckduckgo.com/?q=";
+const START: &str = "start";
+
+/// Adresse des RESCOOL-Servers: beim Bauen festgelegt (ONYX_SERVER), sonst «server.txt» neben der App, sonst der Testserver
+fn server() -> &'static str {
+    static S: OnceLock<String> = OnceLock::new();
+    S.get_or_init(|| {
+        if let Some(s) = option_env!("ONYX_SERVER").filter(|s| !s.trim().is_empty()) { return s.trim().trim_end_matches('/').to_string(); }
+        std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("server.txt")))
+            .and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.trim().trim_end_matches('/').to_string())
+            .filter(|t| t.starts_with("https://") || t.starts_with("http://localhost"))
+            .unwrap_or_else(|| "https://test.rescool.ch".into())
+    })
+}
+
+#[derive(Clone, serde::Serialize)]
+struct Tab { id: String, url: String, titel: String }
+
+#[derive(Default)]
+struct Tabs { liste: Vec<Tab>, aktiv: String, naechste: u32 }
+
+struct Zustand { tabs: Mutex<Tabs>, modus: Mutex<Modus> }
+
+#[derive(Clone, serde::Serialize)]
+struct Stand { tabs: Vec<Tab>, aktiv: String, modus: Modus, server: String, version: String }
+
+fn stand(app: &tauri::AppHandle) -> Stand {
+    let z = app.state::<Zustand>();
+    let (tabs, aktiv) = { let t = z.tabs.lock().unwrap(); (t.liste.clone(), t.aktiv.clone()) };
+    let modus = z.modus.lock().unwrap().clone();
+    Stand { tabs, aktiv, modus, server: server().into(), version: VERSION.into() }
+}
+fn melden(app: &tauri::AppHandle) { let _ = app.emit_to("leiste", "onyx-stand", stand(app)); }
+fn hinweis(app: &tauri::AppHandle, text: &str) { let _ = app.emit_to("leiste", "onyx-hinweis", text); }
+fn modus(app: &tauri::AppHandle) -> Modus { app.state::<Zustand>().modus.lock().unwrap().clone() }
+
+/// Platz unter der Leiste
+fn bereich(app: &tauri::AppHandle) -> Option<(LogicalPosition<f64>, LogicalSize<f64>)> {
+    let w = app.get_window("onyx")?;
+    let g = w.inner_size().ok()?.to_logical::<f64>(w.scale_factor().ok()?);
+    Some((LogicalPosition::new(0.0, LEISTE), LogicalSize::new(g.width, (g.height - LEISTE).max(100.0))))
+}
+
+fn anordnen(app: &tauri::AppHandle) {
+    let Some(w) = app.get_window("onyx") else { return };
+    let (Ok(g), Ok(f)) = (w.inner_size(), w.scale_factor()) else { return };
+    let g = g.to_logical::<f64>(f);
+    if let Some(l) = app.get_webview("leiste") { let _ = l.set_position(LogicalPosition::new(0.0, 0.0)); let _ = l.set_size(LogicalSize::new(g.width, LEISTE)); }
+    let aktiv = app.state::<Zustand>().tabs.lock().unwrap().aktiv.clone();
+    zeigen(app, &aktiv);
+}
+
+/// Einen Tab zeigen, alle anderen verstecken
+fn zeigen(app: &tauri::AppHandle, id: &str) {
+    let z = app.state::<Zustand>();
+    let ids: Vec<String> = {
+        let mut t = z.tabs.lock().unwrap();
+        if !t.liste.iter().any(|x| x.id == id) { return; }
+        t.aktiv = id.to_string();
+        t.liste.iter().map(|x| x.id.clone()).collect()
+    };
+    let platz = bereich(app);
+    for i in ids {
+        let Some(wv) = app.get_webview(&i) else { continue };
+        if i == id {
+            if let Some((pos, groesse)) = platz { let _ = wv.set_position(pos); let _ = wv.set_size(groesse); }
+            let _ = wv.show();
+        } else { let _ = wv.hide(); }
+    }
+    melden(app);
+}
+
+/// Seite, die statt einer gesperrten Adresse erscheint (nur in einem Tab, der noch nichts zeigt)
+fn gesperrt_zeigen(app: tauri::AppHandle, tab: String, adresse: String) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let Some(w) = app.get_webview(&tab) else { return };
+        if w.url().map(|u| u.as_str() != "about:blank").unwrap_or(true) { return; }
+        let fach = match modus(&app) { Modus::Lektion { fach, .. } => fach, Modus::Frei => String::new() };
+        let html = format!("<meta charset=utf-8><title>Gesperrt</title><body style=\"font:16px system-ui,sans-serif;margin:64px;color:#0E121D;background:#F5F6FA\"><h2 style=\"font-size:28px\">In der Lektion {} nicht freigegeben</h2><p>Deine Lehrperson hat diese Seite für die Lektion nicht erlaubt. Nach der Lektion geht sie wieder.</p><p id=a style=\"color:#6A7385;word-break:break-all\"></p></body>", html_text(&fach));
+        let text = serde_json::to_string(&adresse).unwrap_or_else(|_| "\"\"".into());
+        let _ = w.eval(format!("document.open();document.write({});document.close();document.getElementById('a').textContent={};", serde_json::to_string(&html).unwrap_or_default(), text));
+    });
+}
+fn html_text(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+
+/// Für die RESCOOL-Seite im ersten Tab: Daran erkennt sie Onyx und meldet Lektionen und Prüfungen
+fn rescool_skript() -> String {
+    format!(r#"
+      if (location.origin === {s:?}) {{
+        window.rescoolOnyx = Object.freeze({{
+          version: {v:?},
+          modus: (m) => window.__TAURI_INTERNALS__.invoke("onyx_modus", {{ art: String((m && m.art) || "frei"), fach: String((m && m.fach) || ""), seiten: ((m && m.seiten) || []).map(String) }}),
+          pruefung: () => window.__TAURI_INTERNALS__.invoke("onyx_pruefung"),
+        }});
+      }}
+    "#, s = server(), v = VERSION)
+}
+
+/// Neuen Tab anlegen (async aufrufen: Webansichten entstehen auf dem Hauptthread)
+fn tab_anlegen(app: &tauri::AppHandle, id: String, ziel: url::Url) -> Result<(), String> {
+    let fenster = app.get_window("onyx").ok_or("Fenster fehlt")?;
+    let (pos, groesse) = bereich(app).ok_or("Fenstergrösse unbekannt")?;
+    let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (t1, t3) = (id.clone(), id.clone());
+    let start = id == START;
+    let mut b = WebviewBuilder::new(&id, WebviewUrl::External(ziel.clone()))
+        .on_navigation(move |u| {
+            let adr = u.as_str();
+            if adr == "about:blank" { return true; }
+            let m = modus(&a1);
+            // Im RESCOOL-Tab bleibt RESCOOL; fremde Seiten öffnen in einem eigenen Tab
+            if start {
+                if modus::ist_rescool(adr, server()) { return true; }
+                if modus::darf(&m, adr, server()) { let app = a1.clone(); let z = adr.to_string(); tauri::async_runtime::spawn(async move { let _ = neuer_tab(&app, &z).await; }); }
+                else { hinweis(&a1, "In der Lektion nicht freigegeben."); }
+                return false;
+            }
+            if modus::darf(&m, adr, server()) { return true; }
+            hinweis(&a1, "In der Lektion nicht freigegeben.");
+            gesperrt_zeigen(a1.clone(), t1.clone(), adr.to_string());
+            false
+        })
+        .on_page_load(move |wv, p| {
+            if p.event() != PageLoadEvent::Finished { return; }
+            let z = a2.state::<Zustand>();
+            if let Some(t) = z.tabs.lock().unwrap().liste.iter_mut().find(|t| t.id == wv.label()) { t.url = p.url().to_string(); }
+            melden(&a2);
+        })
+        .on_document_title_changed(move |wv, titel| {
+            let z = a3.state::<Zustand>();
+            if let Some(t) = z.tabs.lock().unwrap().liste.iter_mut().find(|t| t.id == wv.label()) { t.titel = titel.chars().take(80).collect(); }
+            melden(&a3);
+        })
+        // Links mit target=_blank und window.open: als eigener Tab, wenn erlaubt
+        .on_new_window(move |u, _| {
+            if modus::darf(&modus(&a4), u.as_str(), server()) { let app = a4.clone(); let z = u.to_string(); tauri::async_runtime::spawn(async move { let _ = neuer_tab(&app, &z).await; }); }
+            else { hinweis(&a4, "In der Lektion nicht freigegeben."); }
+            NewWindowResponse::Deny
+        });
+    if start { b = b.initialization_script(rescool_skript()); }
+    fenster.add_child(b, pos, groesse).map_err(|e| e.to_string())?;
+    app.state::<Zustand>().tabs.lock().unwrap().liste.push(Tab { id: t3.clone(), url: ziel.to_string(), titel: if start { "RESCOOL".into() } else { String::new() } });
+    zeigen(app, &t3);
+    Ok(())
+}
+
+async fn neuer_tab(app: &tauri::AppHandle, adresse: &str) -> Result<(), String> {
+    let ziel: url::Url = adresse.parse().map_err(|_| "Ungültige Adresse".to_string())?;
+    if ziel.as_str() != "about:blank" && !modus::darf(&modus(app), ziel.as_str(), server()) { return Err("In der Lektion nicht freigegeben.".into()); }
+    let id = {
+        let z = app.state::<Zustand>();
+        let mut t = z.tabs.lock().unwrap();
+        if t.liste.len() >= MAX_TABS { return Err(format!("Höchstens {MAX_TABS} Tabs. Bitte zuerst einen schliessen.")); }
+        t.naechste += 1;
+        format!("tab-{}", t.naechste)
+    };
+    tab_anlegen(app, id, ziel)
+}
+
+fn tab_schliessen(app: &tauri::AppHandle, id: &str) {
+    if id == START { return; }
+    if let Some(wv) = app.get_webview(id) { let _ = wv.close(); }
+    let naechster = {
+        let z = app.state::<Zustand>();
+        let mut t = z.tabs.lock().unwrap();
+        let pos = t.liste.iter().position(|x| x.id == id);
+        t.liste.retain(|x| x.id != id);
+        if t.aktiv == id { pos.and_then(|p| t.liste.get(p.saturating_sub(1)).map(|x| x.id.clone())).or_else(|| t.liste.first().map(|x| x.id.clone())) } else { None }
+    };
+    match naechster { Some(n) => zeigen(app, &n), None => melden(app) }
+}
+
+fn aktiver_tab(app: &tauri::AppHandle) -> Option<tauri::Webview> {
+    let id = app.state::<Zustand>().tabs.lock().unwrap().aktiv.clone();
+    app.get_webview(&id)
+}
+
+// ---------- Befehle der Leiste ----------
+
+#[tauri::command]
+async fn onyx_stand(app: tauri::AppHandle) -> Stand { stand(&app) }
+
+/// Eingabe aus der Adressleiste: im aktiven Tab öffnen (oder in einem neuen). Im RESCOOL-Tab immer in einem neuen.
+#[tauri::command]
+async fn onyx_oeffnen(app: tauri::AppHandle, eingabe: String, neu: bool) -> Result<(), String> {
+    if neu && eingabe.trim().is_empty() { return neuer_tab(&app, "about:blank").await; }
+    let ziel = modus::aus_eingabe(&eingabe, SUCHE).ok_or("Bitte eine Adresse oder einen Suchbegriff eingeben.")?;
+    if !modus::darf(&modus(&app), &ziel, server()) { return Err("In der Lektion nicht freigegeben.".into()); }
+    let aktiv = app.state::<Zustand>().tabs.lock().unwrap().aktiv.clone();
+    if neu || aktiv == START || aktiv.is_empty() { return neuer_tab(&app, &ziel).await; }
+    let wv = app.get_webview(&aktiv).ok_or("Tab fehlt")?;
+    wv.navigate(ziel.parse().map_err(|_| "Ungültige Adresse".to_string())?).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn onyx_tab_zeigen(app: tauri::AppHandle, id: String) { zeigen(&app, &id); }
+
+#[tauri::command]
+async fn onyx_tab_schliessen(app: tauri::AppHandle, id: String) { tab_schliessen(&app, &id); }
+
+#[tauri::command]
+async fn onyx_zurueck(app: tauri::AppHandle) { if let Some(w) = aktiver_tab(&app) { let _ = w.eval("history.back()"); } }
+
+#[tauri::command]
+async fn onyx_vor(app: tauri::AppHandle) { if let Some(w) = aktiver_tab(&app) { let _ = w.eval("history.forward()"); } }
+
+#[tauri::command]
+async fn onyx_neu_laden(app: tauri::AppHandle) { if let Some(w) = aktiver_tab(&app) { let _ = w.reload(); } }
+
+// ---------- Befehle der RESCOOL-Seite (nur im Tab «start», nur vom eigenen Server) ----------
+
+/// Die RESCOOL-Seite meldet den Modus: «frei» oder «lektion» mit Fach und freigegebenen Seiten.
+/// Beim Wechsel in eine Lektion schliessen alle Tabs, deren Seite nicht freigegeben ist.
+#[tauri::command]
+async fn onyx_modus(app: tauri::AppHandle, art: String, fach: String, seiten: Vec<String>) {
+    let neu = if art == "lektion" { Modus::lektion(&fach, &seiten) } else { Modus::Frei };
+    {
+        let z = app.state::<Zustand>();
+        let mut m = z.modus.lock().unwrap();
+        if *m == neu { return; }
+        *m = neu.clone();
+    }
+    let weg: Vec<String> = app.state::<Zustand>().tabs.lock().unwrap().liste.iter()
+        .filter(|t| t.id != START && t.url != "about:blank" && !modus::darf(&neu, &t.url, server())).map(|t| t.id.clone()).collect();
+    for id in &weg { tab_schliessen(&app, id); }
+    match &neu {
+        Modus::Lektion { fach, .. } => hinweis(&app, &if weg.is_empty() { format!("Lektion {fach}: nur freigegebene Seiten.") } else { format!("Lektion {fach}: {} Tab(s) geschlossen.", weg.len()) }),
+        Modus::Frei => hinweis(&app, "Lektion beendet. Alle Seiten sind wieder offen."),
+    }
+    melden(&app);
+}
+
+/// Prüfung: die RESCOOL Lernumgebung starten (Onyx selbst sperrt nichts)
+#[tauri::command]
+async fn onyx_pruefung() -> Result<(), String> { lernumgebung_starten() }
+
+#[cfg(windows)]
+fn lernumgebung_starten() -> Result<(), String> {
+    let mut orte = Vec::new();
+    if let Some(d) = dirs::data_local_dir() { orte.push(d.join("RESCOOL Lernumgebung")); orte.push(d.join("Programs").join("RESCOOL Lernumgebung")); }
+    for v in ["ProgramFiles", "ProgramFiles(x86)"] { if let Ok(p) = std::env::var(v) { orte.push(std::path::PathBuf::from(p).join("RESCOOL Lernumgebung")); } }
+    let exe = orte.iter().flat_map(|o| ["trimez-lernumgebung.exe", "RESCOOL Lernumgebung.exe"].map(|n| o.join(n))).find(|p| p.exists())
+        .ok_or("Die RESCOOL Lernumgebung ist auf diesem Computer nicht installiert.")?;
+    // Testversionen der Lernumgebung lesen die Serveradresse aus server.txt; fehlt sie, gleich die von Onyx eintragen
+    if let Some(txt) = exe.parent().map(|d| d.join("server.txt")) { if !txt.exists() { let _ = std::fs::write(txt, server()); } }
+    std::process::Command::new(exe).spawn().map(|_| ()).map_err(|e| format!("Die Lernumgebung liess sich nicht starten: {e}"))
+}
+
+#[cfg(target_os = "macos")]
+fn lernumgebung_starten() -> Result<(), String> {
+    let ok = std::process::Command::new("open").args(["-a", "RESCOOL Lernumgebung"]).status().map(|s| s.success()).unwrap_or(false);
+    if ok { Ok(()) } else { Err("Die RESCOOL Lernumgebung ist auf diesem Mac nicht installiert.".into()) }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn lernumgebung_starten() -> Result<(), String> { Err("Die Lernumgebung gibt es nur für Windows und macOS.".into()) }
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Zustand { tabs: Mutex::new(Tabs::default()), modus: Mutex::new(Modus::Frei) })
+        .invoke_handler(tauri::generate_handler![onyx_stand, onyx_oeffnen, onyx_tab_zeigen, onyx_tab_schliessen, onyx_zurueck, onyx_vor, onyx_neu_laden, onyx_modus, onyx_pruefung])
+        .setup(|app| {
+            let h = app.handle().clone();
+            // Nur die RESCOOL-Seite im ersten Tab darf den Modus melden und die Lernumgebung starten
+            h.add_capability(CapabilityBuilder::new("rescool").remote(format!("{}/*", server())).webview(START)
+                .permission("allow-onyx-modus").permission("allow-onyx-pruefung"))?;
+            let fenster = tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL Onyx").inner_size(1280.0, 820.0).min_inner_size(720.0, 480.0).maximized(true).build()?;
+            let g = fenster.inner_size()?.to_logical::<f64>(fenster.scale_factor()?);
+            fenster.add_child(WebviewBuilder::new("leiste", WebviewUrl::App("index.html".into())), LogicalPosition::new(0.0, 0.0), LogicalSize::new(g.width, LEISTE))?;
+            let start: url::Url = format!("{}/", server()).parse()?;
+            let h2 = h.clone();
+            tauri::async_runtime::spawn(async move { if let Err(e) = tab_anlegen(&h2, START.into(), start) { eprintln!("RESCOOL-Tab: {e}"); } });
+            Ok(())
+        })
+        .on_window_event(|fenster, ereignis| {
+            if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = ereignis { anordnen(fenster.app_handle()); }
+        })
+        .run(tauri::generate_context!())
+        .expect("Onyx konnte nicht starten");
+}

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<title>Onyx</title>
+<style>
+:root{--leiste:92px;--bg:#0F1115;--bg2:#1A1D24;--bg3:#262A33;--text:#F3F4F7;--leise:#9AA1AE;--gelb:#FFDB3D;--gruen:#3CCB7F;--rot:#FF8A80}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:var(--leiste);overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.2 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.tabs{display:flex;align-items:flex-end;gap:2px;height:40px;padding:6px 8px 0;overflow:hidden}
+.marke{display:flex;align-items:center;gap:7px;padding:0 12px 8px 6px;font-weight:700;letter-spacing:.02em;color:var(--text);flex:none}
+.tab{position:relative;display:flex;align-items:center;gap:8px;height:34px;min-width:60px;max-width:220px;flex:1 1 180px;padding:0 8px 0 12px;border-radius:10px 10px 0 0;color:var(--leise);transition:background .12s,color .12s}
+.tab:hover{background:var(--bg2);color:var(--text)}
+.tab.aktiv{background:var(--bg3);color:var(--text)}
+.tab .titel{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+.tab .zu{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--leise);flex:none}
+.tab .zu:hover{background:rgba(255,255,255,.1);color:var(--text)}
+.tab.rescool{flex:0 0 auto;padding-right:14px}
+.ico{width:16px;height:16px;border-radius:4px;flex:none}
+.plus{width:30px;height:30px;margin:0 0 2px 4px;border-radius:8px;display:grid;place-items:center;color:var(--leise);flex:none}
+.plus:hover{background:var(--bg2);color:var(--text)}
+.zeile{display:flex;align-items:center;gap:6px;height:52px;padding:0 10px;background:var(--bg3)}
+.nav{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--text)}
+.nav:hover{background:rgba(255,255,255,.08)}
+.nav:disabled{opacity:.35;cursor:default}
+.adresse{flex:1;display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:18px;background:var(--bg);border:1.5px solid transparent;transition:border-color .15s}
+.adresse:focus-within{border-color:var(--gelb)}
+.adresse svg{flex:none;color:var(--leise)}
+.adresse input{flex:1;min-width:0;height:100%;background:none;border:0;outline:none;color:var(--text);font:14px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-user-select:text;user-select:text}
+.adresse input::placeholder{color:var(--leise)}
+.modus{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:16px;font-weight:600;white-space:nowrap;flex:none;background:var(--bg);color:var(--leise);transition:background .2s,color .2s}
+.modus i{width:8px;height:8px;border-radius:50%;background:var(--gruen)}
+.modus.lektion{background:var(--gelb);color:#0E121D}
+.modus.lektion i{display:none}
+.modus.hinweis{background:#fff;color:#0E121D}
+.modus.hinweis i{background:#2C3FC4}
+.modus.fehler{background:var(--rot);color:#3B0B08}
+</style>
+</head>
+<body>
+<div class="tabs" id="tabs" role="tablist" aria-label="Tabs"></div>
+<div class="zeile">
+  <button class="nav" id="zurueck" title="Zurück (Alt+Links)" aria-label="Zurück"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+  <button class="nav" id="vor" title="Vor (Alt+Rechts)" aria-label="Vor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+  <button class="nav" id="neu" title="Neu laden (F5)" aria-label="Neu laden"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+  <label class="adresse">
+    <svg id="schloss" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <input id="eingabe" spellcheck="false" autocomplete="off" placeholder="Adresse eingeben oder suchen" aria-label="Adresse oder Suchbegriff">
+  </label>
+  <div class="modus" id="modus" role="status" aria-live="polite"><i></i><span id="modus-text">Frei</span></div>
+</div>
+<script>
+const T = window.__TAURI__, inv = T.core.invoke;
+const $ = (id) => document.getElementById(id);
+const tabsEl = $("tabs"), eingabe = $("eingabe"), modusEl = $("modus"), modusText = $("modus-text");
+let st = { tabs: [], aktiv: "", modus: { art: "frei" }, server: "" }, hinweisBis = 0, bearbeitet = false;
+
+const LOGO = '<svg class="ico" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" fill="#2C3FC4"/><rect x="7.5" y="9" width="19" height="13.5" rx="3" fill="none" stroke="#fff" stroke-width="2.6"/><circle cx="17" cy="15.75" r="2.8" fill="#FFDB3D"/></svg>';
+const ONYX = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2 21 7.5v9L12 22 3 16.5v-9z" fill="#2A2E37" stroke="#FFDB3D" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 2v20M3 7.5l18 9M21 7.5l-18 9" stroke="#FFDB3D" stroke-width=".8" opacity=".45"/></svg>';
+const ZU = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+
+function name(t) {
+  if (t.titel) return t.titel;
+  if (!t.url || t.url === "about:blank") return "Neuer Tab";
+  try { return new URL(t.url).hostname.replace(/^www\./, ""); } catch { return t.url; }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fav(t) {
+  if (t.id === "start") return LOGO;
+  // Kein Abruf von Symbolen bei Dritten (verrät besuchte Seiten): ein Buchstabe in einer Farbe aus dem Namen
+  let h = ""; try { h = new URL(t.url).hostname.replace(/^www\./, ""); } catch {}
+  if (!h) return '<span class="ico"></span>';
+  const farbe = ["#2C3FC4", "#237A4B", "#9A5D08", "#6A3FB5", "#C2410C", "#0E7490"][[...h].reduce((a, c) => a + c.charCodeAt(0), 0) % 6];
+  return `<span class="ico" style="background:${farbe};color:#fff;display:grid;place-items:center;font-size:10px;font-weight:700">${esc(h[0].toUpperCase())}</span>`;
+}
+function zeichnen() {
+  tabsEl.innerHTML = `<div class="marke">${ONYX}Onyx</div>` + st.tabs.map((t) =>
+    `<div class="tab${t.id === st.aktiv ? " aktiv" : ""}${t.id === "start" ? " rescool" : ""}" role="tab" aria-selected="${t.id === st.aktiv}" data-id="${esc(t.id)}" title="${esc(t.url)}">${fav(t)}<span class="titel">${esc(t.id === "start" ? "RESCOOL" : name(t))}</span>${t.id === "start" ? "" : `<button class="zu" data-zu="${esc(t.id)}" aria-label="Tab schliessen">${ZU}</button>`}</div>`).join("")
+    + `<button class="plus" id="plus" title="Neuer Tab (Strg+T)" aria-label="Neuer Tab">${PLUS}</button>`;
+  const a = st.tabs.find((t) => t.id === st.aktiv);
+  if (!bearbeitet && document.activeElement !== eingabe) eingabe.value = a && a.url !== "about:blank" ? a.url : "";
+  $("schloss").style.visibility = a && a.url.startsWith("https://") ? "visible" : "hidden";
+  if (Date.now() > hinweisBis) modusZeigen();
+}
+function modusZeigen() {
+  const m = st.modus || { art: "frei" };
+  modusEl.className = "modus" + (m.art === "lektion" ? " lektion" : "");
+  modusText.textContent = m.art === "lektion" ? `Lektion · ${m.fach}` : "Frei";
+  modusEl.title = m.art === "lektion" ? `Nur freigegebene Seiten (${m.seiten.length})` : "Alle Seiten offen";
+}
+function hinweis(text, fehler) {
+  hinweisBis = Date.now() + 3800;
+  modusEl.className = "modus " + (fehler ? "fehler" : "hinweis"); modusText.textContent = text;
+  setTimeout(() => { if (Date.now() >= hinweisBis) modusZeigen(); }, 3900);
+}
+const tun = (p) => p.catch((e) => hinweis(String(e), true));
+
+tabsEl.addEventListener("mousedown", (e) => {
+  const zu = e.target.closest("[data-zu]"); if (zu) { e.preventDefault(); tun(inv("onyx_tab_schliessen", { id: zu.dataset.zu })); return; }
+  const tab = e.target.closest(".tab");
+  if (tab && e.button === 1 && tab.dataset.id !== "start") { e.preventDefault(); tun(inv("onyx_tab_schliessen", { id: tab.dataset.id })); return; }
+  if (tab) tun(inv("onyx_tab_zeigen", { id: tab.dataset.id }));
+  if (e.target.closest("#plus")) { tun(inv("onyx_oeffnen", { eingabe: "", neu: true }).then(() => eingabe.focus())); }
+});
+$("zurueck").onclick = () => tun(inv("onyx_zurueck"));
+$("vor").onclick = () => tun(inv("onyx_vor"));
+$("neu").onclick = () => tun(inv("onyx_neu_laden"));
+eingabe.addEventListener("focus", () => setTimeout(() => eingabe.select(), 0));
+eingabe.addEventListener("input", () => { bearbeitet = true; });
+eingabe.addEventListener("blur", () => { bearbeitet = false; zeichnen(); });
+eingabe.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); const neu = e.altKey; tun(inv("onyx_oeffnen", { eingabe: eingabe.value, neu }).then(() => { bearbeitet = false; eingabe.blur(); })); }
+  if (e.key === "Escape") { bearbeitet = false; eingabe.blur(); }
+});
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase(), strg = e.ctrlKey || e.metaKey;
+  if (strg && k === "t") { e.preventDefault(); tun(inv("onyx_oeffnen", { eingabe: "", neu: true }).then(() => eingabe.focus())); }
+  if (strg && k === "w") { e.preventDefault(); if (st.aktiv !== "start") tun(inv("onyx_tab_schliessen", { id: st.aktiv })); }
+  if (strg && k === "l") { e.preventDefault(); eingabe.focus(); }
+  if (k === "f5" || (strg && k === "r")) { e.preventDefault(); tun(inv("onyx_neu_laden")); }
+  if (e.altKey && k === "arrowleft") tun(inv("onyx_zurueck"));
+  if (e.altKey && k === "arrowright") tun(inv("onyx_vor"));
+});
+window.addEventListener("contextmenu", (e) => { if (e.target !== eingabe) e.preventDefault(); });
+
+T.event.listen("onyx-stand", (e) => { st = e.payload; zeichnen(); });
+T.event.listen("onyx-hinweis", (e) => hinweis(e.payload));
+inv("onyx_stand").then((s) => { st = s; zeichnen(); });
+</script>
+</body>
+</html>

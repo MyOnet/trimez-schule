@@ -6,6 +6,7 @@ pub mod freigabe;
 pub mod signatur;
 pub mod programme;
 pub mod vm;
+pub mod modus;
 
 /// Zufällige Gerätekennung (22 Zeichen, base64url), wird beim ersten Start gespeichert
 pub fn neue_geraet_id() -> String {

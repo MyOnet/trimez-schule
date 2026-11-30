@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-onyx-neu-laden"
+description = "Enables the onyx_neu_laden command without any pre-configured scope."
+commands.allow = ["onyx_neu_laden"]
+
+[[permission]]
+identifier = "deny-onyx-neu-laden"
+description = "Denies the onyx_neu_laden command without any pre-configured scope."
+commands.deny = ["onyx_neu_laden"]

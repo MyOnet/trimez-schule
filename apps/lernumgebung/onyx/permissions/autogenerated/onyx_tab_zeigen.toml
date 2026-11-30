@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-onyx-tab-zeigen"
+description = "Enables the onyx_tab_zeigen command without any pre-configured scope."
+commands.allow = ["onyx_tab_zeigen"]
+
+[[permission]]
+identifier = "deny-onyx-tab-zeigen"
+description = "Denies the onyx_tab_zeigen command without any pre-configured scope."
+commands.deny = ["onyx_tab_zeigen"]

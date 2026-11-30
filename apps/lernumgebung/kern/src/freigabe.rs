@@ -8,6 +8,7 @@ use url::Url;
 pub fn erlaubt(adresse: &str, server: &str, seiten: &[String]) -> bool {
     let Ok(u) = Url::parse(adresse) else { return false };
     if !matches!(u.scheme(), "https" | "http") { return false; }
+    if !u.username().is_empty() || u.password().is_some() { return false; }
     if let Ok(s) = Url::parse(server) { if u.origin() == s.origin() { return true; } }
     if u.scheme() != "https" { return false; }
     seiten.iter().any(|p| {
@@ -49,5 +50,6 @@ mod tests {
         assert!(!erlaubt("http://www.duden.de/", "https://schule.trimez.ch", &s()));
         assert!(!erlaubt("file:///C:/Windows", "https://schule.trimez.ch", &s()));
         assert!(!erlaubt("javascript:alert(1)", "https://schule.trimez.ch", &s()));
+        assert!(!erlaubt("https://lea:pw@www.duden.de/", "https://schule.trimez.ch", &s()));
     }
 }
