@@ -19,6 +19,7 @@ export const APPS = {
   matura:       { titel: "Maturaarbeit",  sym: "matura",     farbe: ["#1C2A8C", "#3F52C9"], gr: [960, 680] },
   lernumgebung: { titel: "Lernumgebung",  sym: "unterricht", farbe: ["#11141B", "#3A4152"], gr: [900, 640] },
   lektion:      { titel: "Lektion",       sym: "lektion",    farbe: ["#E5B000", "#FFD43D"], dunkel: true, gr: [1080, 720] },
+  core:         { titel: "CORE",          sym: "start",      farbe: ["#0A6456", "#22A88E"], gr: [1180, 760] },
   klassen:      { titel: "Klassen",       sym: "klasse",     farbe: ["#0B6E8A", "#1D9CC0"], gr: [980, 680] },
   unterricht:   { titel: "Unterricht",    sym: "unterricht", farbe: ["#22329F", "#4559DE"], gr: [1180, 760] },
   zeugnisse:    { titel: "Zeugnisse",     sym: "zeugnis",    farbe: ["#8A6510", "#C29726"], gr: [1080, 720] },
@@ -55,7 +56,7 @@ export function appsFuer(ich, rechte) {
     dazu("matura", rechte.matura); dazu("lernumgebung");
   } else {
     const u = ich.unterrichtet;
-    dazu("start"); dazu("pulse"); dazu("unterricht", true, rechte["unterricht.verwalten"] || verwalten ? "Unterricht" : "Mein Unterricht");
+    dazu("start"); dazu("pulse"); dazu("core"); dazu("unterricht", true, rechte["unterricht.verwalten"] || verwalten ? "Unterricht" : "Mein Unterricht");
     dazu("notizbuch", u); dazu("luma", u); dazu("kalender"); dazu("auftraege", u); dazu("raum", u);
     dazu("material", rechte["material.erstellen"]); dazu("pruefungen", rechte["pruefung.verwalten"]); dazu("mitteilungen");
     dazu("formulare", rechte["formular.verwalten"]); dazu("ablage"); dazu("absenzen", u || rechte.absenzen); dazu("klassen");
@@ -69,6 +70,6 @@ export function appsFuer(ich, rechte) {
 
 /** Im Dock: die wichtigsten Apps zuerst. */
 export function dockFuer(apps) {
-  const reihe = ["start", "eltern", "pulse", "luma", "notizbuch", "unterricht", "kalender", "auftraege", "meine-noten", "pruefungen", "material"];
-  return reihe.map((id) => apps.find((x) => x.id === id)).filter(Boolean).slice(0, 8);
+  const reihe = ["start", "eltern", "pulse", "luma", "notizbuch", "core", "unterricht", "kalender", "auftraege", "meine-noten", "pruefungen", "material"];
+  return reihe.map((id) => apps.find((x) => x.id === id)).filter(Boolean).slice(0, 9);
 }

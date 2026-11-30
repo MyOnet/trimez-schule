@@ -23,6 +23,7 @@ export const AKTIONEN = [
   "pruefung.ankuendigen", "pruefungslimit.ausnahme", "absenz.erfassen", "absenz.klasse", "absenz.eigene",
   "entschuldigung.einreichen", "zeugnis.erstellen", "promotion.entscheiden", "matura.verwalten", "matura.betreuen",
   "eltern.kind", "eltern.verwalten", "luma.nutzen", "luma.teilen", "pulse.nutzen",
+  "core.nutzen", "core.raeume", "core.reservieren", "core.personal",
 ];
 
 const hat = (ctx, r) => ctx.rollen.has(r);
@@ -93,6 +94,11 @@ export function darf(ctx, aktion, objekt = {}) {
     // PULSE: Nachrichten für Lernende und das ganze Personal (nicht für Eltern)
     case "pulse.nutzen": return sch || lp || sl || admin;
     case "luma.teilen": return lehrt(objekt.unterrichtId);
+    // CORE (Schulbetrieb): Personal sieht Stundenpläne, Räume und das Personalverzeichnis und reserviert freie Räume.
+    // Räume pflegt die Administration, Personalangaben die Administration und die Schulleitung.
+    case "core.nutzen": case "core.reservieren": return lp || sl || admin;
+    case "core.raeume": return admin;
+    case "core.personal": return admin || sl;
     case "auftrag.verwalten": return lehrt(objekt.unterrichtId);
     case "auftrag.abgeben": return sch && !!objekt.unterrichtId && ctx.unterricht.has(objekt.unterrichtId);
     // Klassenraum: wer den Unterricht erteilt oder besucht. Moderieren (anheften, löschen, Schreibrecht) nur die Lehrperson.

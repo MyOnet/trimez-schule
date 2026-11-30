@@ -1,6 +1,6 @@
-# Baut die trimez. Lernumgebung für Windows und macOS und legt die Installationsdateien als Artefakte ab.
+# Baut die RESCOOL-App (Onyx und gesperrter Modus) für Windows und macOS und legt die Installationsdateien als Artefakte ab.
 # Geheimnisse (in GitHub unter Settings → Secrets eintragen, nie im Quelltext):
-#   LU_SERVER            Adresse des Servers, z. B. https://schule.trimez.ch
+#   LU_SERVER (Variable, optional)  Adresse des Servers; ohne Angabe https://test.rescool.ch
 #   LU_SCHLUESSEL        Schlüssel dieser Version (base64url, 32 Byte); derselbe Wert gehört in LERNUMGEBUNG_SCHLUESSEL des Servers
 #   Code-Signatur für Windows folgt (ohne Signatur warnt Windows SmartScreen beim ersten Start)
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID   Signatur und Beglaubigung macOS
@@ -42,7 +42,8 @@ jobs:
         run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.ziel }}
         working-directory: apps/lernumgebung/app
         env:
-          LU_SERVER: ${{ secrets.LU_SERVER }}
+          # Testserver, solange keine eigene Adresse als Variable LU_SERVER gesetzt ist (kein Geheimnis)
+          LU_SERVER: ${{ vars.LU_SERVER || 'https://test.rescool.ch' }}
           LU_SCHLUESSEL: ${{ secrets.LU_SCHLUESSEL }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}

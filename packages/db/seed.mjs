@@ -346,6 +346,55 @@ for (const [fk, lpk, bew] of [["D", "KEM", [["Erörterung", "Prüfung", "2026-09
   await nachricht(d.id, lp.KEM, "Ja, das passt. Bitte bis Freitag.", 300);
 }
 
+// CORE: Räume, Personal, Stundenplan der 3b und 5c (mit einem absichtlichen Raumkonflikt), eine Reservation
+{
+  const RAEUME = [["A12", "Altbau", "zimmer", 26, "Beamer, Wandtafel"], ["A14", "Altbau", "zimmer", 26, "Beamer, Whiteboard"], ["A15", "Altbau", "zimmer", 24, "Beamer"],
+    ["B02", "Neubau", "zimmer", 28, "Interaktive Tafel"], ["B04", "Neubau", "zimmer", 28, "Beamer, Dokumentenkamera"], ["N11", "Naturwissenschaften", "labor", 24, "Physiklabor, Abzug"],
+    ["N12", "Naturwissenschaften", "labor", 24, "Chemielabor, Abzug, Augendusche"], ["N21", "Naturwissenschaften", "labor", 24, "Biologielabor, Mikroskope"],
+    ["I01", "Neubau", "informatik", 24, "24 Rechner, Drucker"], ["M1", "Altbau", "musik", 30, "Flügel, Anlage"], ["G1", "Altbau", "gestalten", 22, "Brennofen"],
+    ["Aula", "Altbau", "aula", 320, "Bühne, Beschallung"], ["Turnhalle 1", "Sporttrakt", "turnhalle", 30, ""]];
+  const raum = {};
+  for (const [n, g, a, pl, aus] of RAEUME) raum[n] = (await q("INSERT INTO raum_ort (name, gebaeude, art, plaetze, ausstattung) VALUES ($1,$2,$3,$4,$5) RETURNING id", [n, g, a, pl, aus]))[0].id;
+  await q("INSERT INTO personal (person_id, funktion, pensum, telefon, buero, eintritt) VALUES ($1,'Rektorin',100,'044 555 10 01','Rektorat, A01','2015-08-01')", [admin]);
+  const FUNK = { KEM: ["Lehrperson, Klassenlehrperson 3a", 90], FRS: ["Lehrperson", 70], BRT: ["Lehrperson, Klassenlehrperson 3b", 100], HUN: ["Lehrperson", 60], MEL: ["Lehrperson, Sammlung Biologie", 80],
+    STC: ["Lehrperson", 50], WYR: ["Lehrperson, Informatikverantwortlicher", 85], GEA: ["Lehrperson, Klassenlehrperson 5c", 75], KUB: ["Lehrperson", 40] };
+  let n = 0;
+  for (const [k, [f, pen]] of Object.entries(FUNK)) await q("INSERT INTO personal (person_id, funktion, pensum, buero, eintritt) VALUES ($1,$2,$3,'Lehrerzimmer',$4)", [lp[k], f, pen, `${2012 + (n++ % 10)}-08-01`]);
+  const sekr = await person("Monika", "Fischer", ["admin"], { email: "monika.fischer@seeufer.test" });
+  await q("INSERT INTO personal (person_id, funktion, pensum, telefon, buero, eintritt) VALUES ($1,'Sekretariat',80,'044 555 10 00','Sekretariat, A02','2019-02-01')", [sekr]);
+
+  // Belegt: Klasse, Lehrperson, Raum pro Tag und Lektion (3a steht schon)
+  const belegt = new Set();
+  const plan = await q(`SELECT s.wochentag, s.lektion, s.raum, u.klasse_id, ul.person_id FROM stundenplan s JOIN unterricht u ON u.id = s.unterricht_id JOIN unterricht_lp ul ON ul.unterricht_id = u.id`);
+  for (const e of plan) { belegt.add(`k${e.klasse_id}:${e.wochentag}:${e.lektion}`); belegt.add(`p${e.person_id}:${e.wochentag}:${e.lektion}`); belegt.add(`r${e.raum}:${e.wochentag}:${e.lektion}`); }
+  const SLOTS = [];
+  for (const l of [1, 2, 3, 4, 6, 7, 8]) for (const wt of [1, 2, 3, 4, 5]) SLOTS.push([wt, l]);
+  const FACHRAUM = { B: "N21", P: "N11" };
+  for (const [kn, heim, stunden] of [["3b", "B02", { D: 4, F: 4, M: 4, E: 3, B: 2, G: 2, P: 2 }], ["5c", "A14", { L: 3, D: 4, F: 3, M: 4, E: 3, B: 2, G: 2, P: 2 }]]) {
+    const [k] = await q("SELECT id FROM klasse WHERE name = $1", [kn]);
+    const unt = Object.fromEntries((await q("SELECT u.id, f.kuerzel, ul.person_id FROM unterricht u JOIN fach f ON f.id = u.fach_id JOIN unterricht_lp ul ON ul.unterricht_id = u.id WHERE u.klasse_id = $1", [k.id])).map((r) => [r.kuerzel, r]));
+    // Absichtlicher Konflikt zum Ausprobieren: 5c Latein am Dienstag in der 1. Lektion im A12, wo die 3a Französisch hat
+    if (kn === "5c") {
+      await q("INSERT INTO stundenplan (unterricht_id, wochentag, lektion, raum, gueltig_von, gueltig_bis) VALUES ($1,2,1,'A12','2026-08-17','2027-07-16')", [unt.L.id]);
+      belegt.add(`k${k.id}:2:1`); belegt.add(`p${unt.L.person_id}:2:1`); stunden.L--;
+    }
+    let s = (kn === "3b" ? 3 : 11);
+    for (const [f, anz] of Object.entries(stunden)) for (let i = 0; i < anz; i++) {
+      for (let t = 0; t < SLOTS.length; t++) {
+        const [wt, l] = SLOTS[(s + t * 3) % SLOTS.length];
+        const r = FACHRAUM[f] && !belegt.has(`r${FACHRAUM[f]}:${wt}:${l}`) ? FACHRAUM[f] : heim;
+        if (belegt.has(`k${k.id}:${wt}:${l}`) || belegt.has(`p${unt[f].person_id}:${wt}:${l}`) || belegt.has(`r${r}:${wt}:${l}`)) continue;
+        await q("INSERT INTO stundenplan (unterricht_id, wochentag, lektion, raum, gueltig_von, gueltig_bis) VALUES ($1,$2,$3,$4,'2026-08-17','2027-07-16')", [unt[f].id, wt, l, r]);
+        belegt.add(`k${k.id}:${wt}:${l}`); belegt.add(`p${unt[f].person_id}:${wt}:${l}`); belegt.add(`r${r}:${wt}:${l}`);
+        s += 5; break;
+      }
+    }
+  }
+  // Reservation: Fachschaftssitzung Deutsch in der Aula, nächster Donnerstag
+  const tag = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
+  for (let i = 1; i <= 7; i++) if (new Date(Date.now() + i * 864e5).getDay() === 4) { await q("INSERT INTO raum_reservation (raum_id, datum, von, bis, zweck, person_id) VALUES ($1,$2,8,9,'Fachschaftssitzung Deutsch',$3)", [raum.Aula, tag(i), lp.KEM]); break; }
+}
+
 await q("COMMIT");
 await c.end();
 console.log(`Testschule «seeufer» angelegt. Anmeldung: /s/seeufer · admin@seeufer.test oder martin.keller@seeufer.test · Passwort: ${PW}`);

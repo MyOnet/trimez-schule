@@ -133,6 +133,28 @@ Direktnachrichten, Gruppen und ein Klassenchat pro Klasse, im Menü unter «PULS
 - Antworten mit Zitat, Bearbeiten, Löschen, Ungelesen-Zähler in der Navigation, «Gelesen» in Direktnachrichten. Die Administration liest keine Gespräche mit.
 - Neue Nachrichten holt die Seite alle 4 Sekunden. Tests: `tests/pulse.test.mjs`.
 
+## Desktop
+
+RESCOOL läuft als eigener Desktop: Menüleiste, Dock mit den Logos der Apps, «Alle Apps» und echte Fenster
+(verschieben, Grösse ändern, maximieren, an den Rand einrasten, ins Dock legen). Jede App läuft in einem eigenen
+Rahmen; Links zu einer anderen App öffnen deren Fenster. Auf dem Handy: Startbildschirm, jede App im Vollbild.
+Code: `apps/web/src/desktop/` (Apps und Logos in `apps.js` und `logos.jsx`).
+
+## CORE (Schulbetrieb)
+
+Stundenpläne, Räume, Personal, Absenzen und Verwaltung an einem Ort, für das ganze Personal:
+
+- **Stundenplan** nach Klasse, Lehrperson oder Raum. Konflikte (Raum, Lehrperson oder Klasse doppelt) sind markiert.
+  Die Administration zieht Lektionen in ein anderes Feld, ändert Räume und trägt neue Lektionen ein.
+- **Räume**: Verzeichnis mit Art, Plätzen und Ausstattung, Belegung pro Tag (Stundenplan mit Änderungen),
+  freie Räume und Reservationen (keine Überschneidungen; löschen kann, wer reserviert hat).
+- **Personal**: Verzeichnis mit Funktion, Fächern, Klassen und Lektionen pro Woche. Pensum und Eintritt sehen nur
+  Schulleitung und Administration.
+- **Absenzen**: Übersicht pro Klasse und wer heute fehlt (Schulleitung und Administration).
+- **Verwaltung**: Klassen, Unterricht, Kalender, Personen, Fächer, Schuljahre, Import, Zeugnisse, Protokoll.
+
+Tests: `tests/core.test.mjs`.
+
 ## Schulbetrieb
 
 Aufträge, Klassenräume, Mitteilungen, Formulare, Kalender mit Prüfungslimit und Untis-Import, Absenzen, Ablage, Zeugnisse mit Promotion, Maturaarbeit und Elternzugang. Mehr dazu in `docs/11-bericht-schulbetrieb.md`. Testkonto für Eltern: `daniela.ammann@eltern.seeufer.test`.

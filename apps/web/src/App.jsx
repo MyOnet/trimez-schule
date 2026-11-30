@@ -42,6 +42,7 @@ import Zeugnisse from "./seiten/Zeugnisse.jsx";
 import Matura, { MaturaDetail } from "./seiten/Matura.jsx";
 import Eltern from "./seiten/Eltern.jsx";
 import Pulse, { PulseLink } from "./seiten/pulse/Pulse.jsx";
+import Core from "./seiten/core/Core.jsx";
 import Luma, { Stapel as LumaStapel, Lernen as LumaLernen, Plan as LumaPlan } from "./seiten/luma/Luma.jsx";
 import { lazy, Suspense } from "react";
 import Desktop from "./desktop/Desktop.jsx";
@@ -233,6 +234,8 @@ export default function App() {
             <Route path="eltern" element={<Eltern />} />
             <Route path="pulse" element={<Pulse />} />
             <Route path="pulse/:gid" element={<Pulse />} />
+            <Route path="core" element={<Core />} />
+            <Route path="core/:bereich" element={<Core />} />
             <Route path="luma" element={<Luma />} />
             <Route path="luma/stapel/:sid" element={<LumaStapel />} />
             <Route path="luma/stapel/:sid/lernen" element={<LumaLernen />} />

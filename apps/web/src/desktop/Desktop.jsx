@@ -7,6 +7,7 @@ import { api } from "../api.js";
 import { Symbol, Marke, initialen } from "../ui.jsx";
 import { TEXTE } from "@schule/shared";
 import { APPS, appIdVon, appsFuer, dockFuer } from "./apps.js";
+import { AppLogo } from "./logos.jsx";
 import "./desktop.css";
 
 const OBEN = 38;           // Höhe der Menüleiste
@@ -52,8 +53,7 @@ function useZahl(pfad, feld, takt, ereignis, aktiv = true) {
 }
 
 export function AppSymbol({ app, gross }) {
-  const S = Symbol[app.sym] || Symbol.start;
-  return <span className={"app-sym" + (app.dunkel ? " dunkel" : "") + (gross ? " gross" : "")} style={{ "--a": app.farbe[0], "--b": app.farbe[1] }} aria-hidden="true"><S /></span>;
+  return <span className={"app-sym logo" + (gross ? " gross" : "")} aria-hidden="true"><AppLogo id={app.id} farbe={app.farbe} groesse={64} /></span>;
 }
 
 const Zeichen = {
