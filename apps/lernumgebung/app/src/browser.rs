@@ -9,6 +9,9 @@ use lernumgebung_kern::modus::{self, Modus};
 use std::sync::Mutex;
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent};
 
 use crate::{server, VERSION};
@@ -17,6 +20,8 @@ const LEISTE: f64 = 92.0;
 const MAX_TABS: usize = 12;
 const SUCHE: &str = "https://duckduckgo.com/?q=";
 const START: &str = "start";
+/// Start mit Windows: unsichtbar im Hintergrund (Symbol im Infobereich)
+pub const HINTERGRUND: &str = "--hintergrund";
 
 /// Server-Adresse als &'static str (main.rs liefert einen String)
 fn srv() -> &'static str {
@@ -44,6 +49,11 @@ fn stand(app: &tauri::AppHandle) -> Stand {
 fn melden(app: &tauri::AppHandle) { let _ = app.emit_to("leiste", "onyx-stand", stand(app)); }
 fn hinweis(app: &tauri::AppHandle, text: &str) { let _ = app.emit_to("leiste", "onyx-hinweis", text); }
 fn modus(app: &tauri::AppHandle) -> Modus { app.state::<Zustand>().modus.lock().unwrap().clone() }
+
+/// RESCOOL nach vorn holen (aus dem Hintergrund, minimiert oder hinter anderen Fenstern)
+pub fn hervorholen(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_window("onyx") { let _ = w.show(); let _ = w.unminimize(); let _ = w.set_focus(); }
+}
 
 /// Platz für einen Tab: RESCOOL (Desktop) füllt das ganze Fenster, Webseiten liegen unter der Onyx-Leiste
 fn bereich(app: &tauri::AppHandle, id: &str) -> Option<(LogicalPosition<f64>, LogicalSize<f64>)> {
@@ -160,7 +170,7 @@ fn tab_anlegen(app: &tauri::AppHandle, id: String, ziel: url::Url) -> Result<(),
             else { hinweis(&a4, "In der Lektion nicht freigegeben."); }
             NewWindowResponse::Deny
         });
-    if start { b = b.initialization_script(rescool_skript()); }
+    if start { b = b.initialization_script(rescool_skript()).background_throttling(BackgroundThrottlingPolicy::Disabled); }
     fenster.add_child(b, pos, groesse).map_err(|e| e.to_string())?;
     app.state::<Zustand>().tabs.lock().unwrap().liste.push(Tab { id: t3.clone(), url: ziel.to_string(), titel: if start { "RESCOOL".into() } else { String::new() } });
     zeigen(app, &t3);
@@ -258,6 +268,7 @@ async fn onyx_modus(app: tauri::AppHandle, art: String, fach: String, seiten: Ve
         if *m == neu { return; }
         *m = neu.clone();
     }
+    if matches!(neu, Modus::Lektion { .. }) { hervorholen(&app); }
     let weg: Vec<String> = app.state::<Zustand>().tabs.lock().unwrap().liste.iter()
         .filter(|t| t.id != START && t.url != "about:blank" && !modus::darf(&neu, &t.url, srv())).map(|t| t.id.clone()).collect();
     for id in &weg { tab_schliessen(&app, id); }
@@ -287,7 +298,26 @@ pub fn starten(ctx: tauri::Context<tauri::Wry>) {
             // Nur die RESCOOL-Seite im ersten Tab darf den Modus melden und die Lernumgebung starten
             h.add_capability(CapabilityBuilder::new("rescool").remote(format!("{}/*", srv())).webview(START)
                 .permission("allow-onyx-modus").permission("allow-onyx-pruefung").permission("allow-onyx-browser"))?;
-            let fenster = tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL").inner_size(1280.0, 820.0).min_inner_size(720.0, 480.0).maximized(true).build()?;
+            let hintergrund = std::env::args().any(|a| a == HINTERGRUND);
+            let fenster = tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL").inner_size(1280.0, 820.0).min_inner_size(720.0, 480.0).maximized(true).visible(!hintergrund).build()?;
+            // Symbol im Infobereich: RESCOOL läuft weiter, auch wenn das Fenster zu ist
+            let oeffnen = MenuItem::with_id(app, "oeffnen", "RESCOOL öffnen", true, None::<&str>)?;
+            let beenden = MenuItem::with_id(app, "beenden", "Beenden", true, None::<&str>)?;
+            let menue = Menu::with_items(app, &[&oeffnen, &beenden])?;
+            let mut symbol = TrayIconBuilder::with_id("rescool").tooltip("RESCOOL").menu(&menue).show_menu_on_left_click(false)
+                .on_menu_event(|app, e| match e.id().as_ref() {
+                    "oeffnen" => hervorholen(app),
+                    "beenden" => {
+                        if matches!(modus(app), Modus::Lektion { .. }) { hervorholen(app); hinweis(app, "Während der Lektion läuft RESCOOL weiter."); }
+                        else { app.exit(0); }
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|t, e| { if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { hervorholen(t.app_handle()); } });
+            if let Some(i) = app.default_window_icon() { symbol = symbol.icon(i.clone()); }
+            symbol.build(app)?;
+            crate::autostart_eintragen();
+            crate::einzelinstanz_wache(h.clone());
             let g = fenster.inner_size()?.to_logical::<f64>(fenster.scale_factor()?);
             let leiste = fenster.add_child(WebviewBuilder::new("leiste", WebviewUrl::App("index.html".into())), LogicalPosition::new(0.0, 0.0), LogicalSize::new(g.width, LEISTE))?;
             let _ = leiste.hide(); // erst sichtbar, wenn eine Webseite offen ist
@@ -300,10 +330,13 @@ pub fn starten(ctx: tauri::Context<tauri::Wry>) {
             if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = ereignis { anordnen(fenster.app_handle()); }
             // Während einer Lektion bleibt Onyx offen. Wer es trotzdem beendet (z. B. über den Task-Manager),
             // fällt bei der Lehrperson aus «dabei» heraus: Sie sieht es.
+            // Schliessen beendet RESCOOL nicht: Ausserhalb der Lektion verschwindet das Fenster in den Infobereich
+            // (RESCOOL erkennt weiter, wenn eine Lektion beginnt). Während der Lektion bleibt es offen.
             if let WindowEvent::CloseRequested { api, .. } = ereignis {
-                if fenster.label() == "onyx" && matches!(modus(fenster.app_handle()), Modus::Lektion { .. }) {
+                if fenster.label() == "onyx" {
                     api.prevent_close();
-                    hinweis(fenster.app_handle(), "Während der Lektion bleibt Onyx offen.");
+                    if matches!(modus(fenster.app_handle()), Modus::Lektion { .. }) { hinweis(fenster.app_handle(), "Während der Lektion bleibt RESCOOL offen."); }
+                    else { let _ = fenster.hide(); }
                 }
             }
         })

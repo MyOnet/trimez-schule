@@ -28,6 +28,49 @@ pub fn normal_starten() {
     if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).spawn(); }
 }
 
+/// Windows: RESCOOL startet mit der Anmeldung im Hintergrund (Eintrag unter «Autostart» des Benutzers, ohne Administratorrechte)
+pub fn autostart_eintragen() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if ENTWICKLUNG { return; }
+        let Ok(exe) = std::env::current_exe() else { return };
+        let wert = format!("\"{}\" {}", exe.display(), browser::HINTERGRUND);
+        let _ = std::process::Command::new("reg")
+            .args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "RESCOOL", "/t", "REG_SZ", "/d", &wert, "/f"])
+            .creation_flags(0x0800_0000) // ohne Konsolenfenster
+            .status();
+    }
+}
+
+/// Windows: nur ein RESCOOL im normalen Modus. Ein zweiter Start holt das laufende Fenster nach vorn und endet.
+#[cfg(windows)]
+pub fn zweite_instanz() -> bool {
+    use windows::core::w;
+    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::{CreateMutexW, OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    unsafe {
+        let _m = CreateMutexW(None, false, w!("Local\\rescool-normal"));
+        if GetLastError() != ERROR_ALREADY_EXISTS { std::mem::forget(_m); return false; }
+        if let Ok(e) = OpenEventW(EVENT_MODIFY_STATE, false, w!("Local\\rescool-zeigen")) { let _ = SetEvent(e); }
+        true
+    }
+}
+#[cfg(not(windows))]
+pub fn zweite_instanz() -> bool { false }
+
+/// Wartet auf das Zeichen einer zweiten Instanz und holt dann das Fenster nach vorn
+pub fn einzelinstanz_wache(app: tauri::AppHandle) {
+    #[cfg(windows)]
+    std::thread::spawn(move || unsafe {
+        use windows::core::w;
+        use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+        let Ok(e) = CreateEventW(None, false, false, w!("Local\\rescool-zeigen")) else { return };
+        loop { if WaitForSingleObject(e, u32::MAX) == windows::Win32::Foundation::WAIT_OBJECT_0 { let a = app.clone(); let _ = app.run_on_main_thread(move || browser::hervorholen(&a)); } }
+    });
+    #[cfg(not(windows))] { let _ = app; }
+}
+
 /// Läuft dieser Prozess als App auf dem eigenen Desktop (Windows)? Dann öffnet der Aufseher danach den normalen Modus.
 fn hat_aufseher() -> bool {
     #[cfg(windows)] { sperre::desktop::aufseher().is_some() }
@@ -306,7 +349,10 @@ fn main() {
     #[cfg(windows)]
     if sperre::desktop::aufseher().is_none() { onenote::beim_start(); }
     // Normaler Modus (Onyx): ohne «--gesperrt» und nicht als App auf dem eigenen Desktop
-    if !std::env::args().any(|a| a == GESPERRT) && !hat_aufseher() { browser::starten(tauri::generate_context!()); return; }
+    if !std::env::args().any(|a| a == GESPERRT) && !hat_aufseher() {
+        if zweite_instanz() { return; }
+        browser::starten(tauri::generate_context!()); return;
+    }
     // Windows: zuerst auf einen eigenen Desktop wechseln (diese Instanz bleibt als unsichtbarer Aufseher zurück).
     // Endet der gesperrte Modus, schaltet der Aufseher zurück und öffnet wieder den normalen Modus.
     #[cfg(windows)]
