@@ -899,3 +899,40 @@ body.lu-mit-tabs .datei-ansicht { top: 46px; }
 .gs-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .gs-dl dt { font-weight: 700; color: var(--text2); }
 .gs-dl dd { margin: 0; }
+
+/* Semesterplan */
+.sp-kopf { align-items: flex-end; }
+.sp-ueber { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 700; }
+.sp-werkzeuge { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sp-wochen { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: none; }
+.sp-woche { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(180px, 280px); gap: 16px; padding: 14px 16px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); scroll-margin: 90px; }
+.sp-woche.aktuell { border-color: var(--gruen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gruen) 18%, transparent); }
+.sp-wann { display: grid; gap: 2px; align-content: start; font-variant-numeric: tabular-nums; }
+.sp-wann b { font: 800 1.05rem var(--titel); }
+.sp-wann span { font-size: .85rem; color: var(--text2); }
+.sp-wann .chip { justify-self: start; margin-top: 4px; color: inherit; }
+.sp-lekt { font-weight: 600; }
+.sp-inhalt { display: grid; gap: 6px; position: relative; align-content: start; }
+.sp-thema { font: 700 1.05rem var(--titel); border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 8px; }
+.sp-ziele, .sp-notiz { border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 8px; resize: vertical; font: inherit; line-height: 1.45; }
+.sp-notiz { font-size: .88rem; color: var(--text2); background: color-mix(in srgb, var(--gelb, #FFDB3D) 14%, transparent); }
+.sp-thema:hover, .sp-ziele:hover, .sp-notiz:hover { border-color: var(--linie); }
+.sp-thema:focus, .sp-ziele:focus, .sp-notiz:focus { border-color: var(--linie2); background: var(--flaeche2); outline: none; }
+.sp-stand { position: absolute; right: 6px; top: -14px; font-size: .75rem; }
+.sp-thema-text { margin: 0; font: 700 1.05rem var(--titel); }
+.sp-ziele-text { margin: 0; white-space: pre-wrap; }
+.sp-dinge { display: grid; gap: 5px; align-content: start; }
+.sp-ding { display: flex; align-items: center; gap: 7px; font-size: .86rem; padding: 4px 8px; border-radius: 8px; background: var(--flaeche2); color: inherit; text-decoration: none; }
+a.sp-ding:hover { background: var(--flaeche3); }
+.sp-art { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--leise); }
+.sp-art.pruefung { background: #C2412F; } .sp-art.auftrag { background: #0F8578; } .sp-art.material { background: #2F7A55; } .sp-art.termin { background: #2C3FC4; }
+.sp-neu { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.sp-ferien { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-radius: 12px; background: repeating-linear-gradient(-45deg, var(--flaeche2), var(--flaeche2) 8px, var(--flaeche3) 8px, var(--flaeche3) 16px); font-size: .9rem; }
+.sp-ferien span:first-child { font-weight: 800; min-width: 134px; }
+.sp-form { display: grid; gap: 10px; }
+@media (max-width: 860px) { .sp-woche { grid-template-columns: 1fr; gap: 8px; } .sp-wann { grid-auto-flow: column; justify-content: start; gap: 12px; align-items: baseline; } }
+@media print {
+  .sp-werkzeuge, .sp-neu, .sp-notiz, .sp-stand { display: none !important; }
+  .sp-woche { break-inside: avoid; box-shadow: none; border-color: #bbb; }
+  .sp-thema, .sp-ziele { border: 0; padding: 0; resize: none; }
+}

@@ -37,6 +37,7 @@ import Mitteilungen, { Glocke } from "./seiten/Mitteilungen.jsx";
 import Formulare, { Formular, FormularOeffentlich } from "./seiten/Formulare.jsx";
 import Kalender from "./seiten/Kalender.jsx";
 import Gespraeche from "./seiten/Gespraeche.jsx";
+import Semesterplan from "./seiten/Semesterplan.jsx";
 import Absenzen, { SchuelerAbsenzen } from "./seiten/Absenzen.jsx";
 import Ablage, { Laufwerk } from "./seiten/Ablage.jsx";
 import Zeugnisse from "./seiten/Zeugnisse.jsx";
@@ -288,6 +289,7 @@ export default function App() {
             <Route path="personen" element={<Personen />} />
             <Route path="unterricht" element={<UnterrichtSeite />} />
             <Route path="unterricht/:uid/noten" element={<Notenbuch />} />
+            <Route path="unterricht/:uid/semesterplan" element={<Semesterplan />} />
             <Route path="unterricht/:uid/muendlich" element={<Muendlich />} />
             <Route path="meine-noten" element={<MeineNoten />} />
             <Route path="material" element={<MaterialStart />} />

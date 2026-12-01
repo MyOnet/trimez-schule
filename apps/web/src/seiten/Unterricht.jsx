@@ -21,14 +21,16 @@ export default function UnterrichtSeite() {
         {verwalten && <label className="check"><input type="checkbox" checked={nurOffen} onChange={(e) => setNurOffen(e.target.checked)} />Nur ohne Lehrperson</label>}</div>
       <Laden zustand={z}>{() => liste.length === 0 ? <div className="leer">{nurOffen ? "Überall ist eine Lehrperson zugeteilt." : "Kein Unterricht gefunden."}</div> : (
         <div className="tabelle-huelle"><table>
-          <thead><tr><th>Klasse</th><th>Fach</th><th>Lehrperson</th><th><span className="sr">Notenbuch</span></th></tr></thead>
+          <thead><tr><th>Klasse</th><th>Fach</th><th>Lehrperson</th><th><span className="sr">Semesterplan und Notenbuch</span></th></tr></thead>
           <tbody>{liste.map((u) => <tr key={u.id}>
             <td><b>{u.klasse}</b>{u.gruppe && <span className="leise">, {u.gruppe}</span>}</td>
             <td><span className="reihe" style={{ gap: 10 }}><span className="punkt" style={{ background: u.farbe }} />{u.fach}</span></td>
             <td>{verwalten ? <select aria-label={`Lehrperson ${u.klasse} ${u.fach}`} value={u.lehrpersonen[0]?.id || ""} onChange={(e) => setzen(u, e.target.value)} style={{ maxWidth: 280 }}>
               <option value="">— noch offen —</option>{(lps.daten || []).map((p) => <option key={p.id} value={p.id}>{p.nachname} {p.vorname}{p.kuerzel ? ` (${p.kuerzel})` : ""}</option>)}</select>
               : u.lehrpersonen.map((l) => l.name).join(", ")}</td>
-            <td className="zahl">{(meins(u) || einsicht) && <Link className="knopf klein-knopf" to={`/s/${kurz}/unterricht/${u.id}/noten`}>Notenbuch</Link>}</td>
+            <td className="zahl"><span className="reihe" style={{ gap: 6, justifyContent: "flex-end", flexWrap: "nowrap" }}>
+              {meins(u) && <Link className="knopf klein-knopf leise-knopf" to={`/s/${kurz}/unterricht/${u.id}/semesterplan`}>Semesterplan</Link>}
+              {(meins(u) || einsicht) && <Link className="knopf klein-knopf" to={`/s/${kurz}/unterricht/${u.id}/noten`}>Notenbuch</Link>}</span></td>
           </tr>)}</tbody>
         </table></div>)}</Laden>
     </div>
