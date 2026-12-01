@@ -1,0 +1,65 @@
+// CORE › Verwaltung › Datenschutz: Löschfristen, Aufräumen, Auskunft über eine Person (revDSG)
+import { useEffect, useState } from "react";
+import { api } from "../../api.js";
+import { useLaden, Laden, useMeldung } from "../../ui.jsx";
+
+const FRISTEN = [
+  ["ausgetretene_monate", "Ausgetretene Personen löschen", "nach dem Austritt. Wer noch eigenes Material oder Prüfungen besitzt, wird anonymisiert statt gelöscht."],
+  ["pruefungsprotokoll_monate", "Eingabeprotokolle von Prüfungen", "Jede einzelne Eingabe und Warnung. Die abgegebenen Antworten und Noten bleiben."],
+  ["protokoll_monate", "Änderungsprotokoll", "Wer hat wann was geändert."],
+  ["nachrichten_monate", "Nachrichten in PULSE", ""],
+  ["mitteilungen_monate", "Mitteilungen (Glocke)", ""],
+];
+const ERGEBNIS = { personen_geloescht: "Personen gelöscht", personen_anonymisiert: "Personen anonymisiert", pruefungsprotokoll: "Prüfungseingaben", protokoll: "Protokolleinträge", nachrichten: "Nachrichten", mitteilungen: "Mitteilungen" };
+const zusammenfassen = (e) => Object.entries(e || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${ERGEBNIS[k] || k}`).join(", ") || "nichts";
+
+export default function Datenschutz() {
+  const z = useLaden("/api/verwaltung/datenschutz");
+  const zeige = useMeldung();
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [such, setSuch] = useState("");
+  const [treffer, setTreffer] = useState([]);
+  useEffect(() => { if (z.daten) setF(z.daten.fristen); }, [z.daten]);
+  useEffect(() => {
+    if (such.trim().length < 2) { setTreffer([]); return; }
+    const t = setTimeout(() => api(`/api/verwaltung/datenschutz/personen?q=${encodeURIComponent(such.trim())}`).then(setTreffer).catch(() => {}), 250);
+    return () => clearTimeout(t);
+  }, [such]);
+  const speichern = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await api("/api/verwaltung/datenschutz", { methode: "PATCH", daten: f }); zeige("Fristen gespeichert"); z.neu(); } catch (x) { zeige(x.message, true); }
+    setBusy(false);
+  };
+  const jetzt = async () => {
+    setBusy(true);
+    try { const r = await api("/api/verwaltung/datenschutz/aufraeumen", { methode: "POST", daten: {} }); zeige(`Aufgeräumt: ${zusammenfassen(r)}`); z.neu(); } catch (x) { zeige(x.message, true); }
+    setBusy(false);
+  };
+  return <Laden zustand={z}>{(d) => <section className="core-karte">
+    <h2>Datenschutz</h2>
+    <p className="leise" style={{ margin: 0 }}>Daten werden nur so lange behalten wie nötig. RESCOOL löscht einmal am Tag, was älter ist als die Frist. 0 heisst: nie automatisch löschen. Zeugnisnoten vor dem Löschen in die Schulverwaltung übertragen (Export oben).</p>
+    {f && <form className="core-fristen" onSubmit={speichern}>
+      {FRISTEN.map(([k, titel, text]) => <label key={k} className="core-frist">
+        <span><b>{titel}</b>{text && <small className="leise">{text}</small>}</span>
+        <span className="core-frist-zahl"><input type="number" min="0" max="240" value={f[k] ?? 0} onChange={(e) => setF({ ...f, [k]: e.target.value === "" ? "" : Number(e.target.value) })} /> Monate</span>
+      </label>)}
+      <div className="reihe" style={{ flexWrap: "wrap" }}>
+        <button className="knopf haupt-knopf" disabled={busy}>Fristen speichern</button>
+        <button type="button" className="knopf" disabled={busy} onClick={jetzt}>Jetzt aufräumen</button>
+      </div>
+    </form>}
+    <p className="leise core-tipp">Fällig nach den gespeicherten Fristen: {zusammenfassen(d.vorschau)}. {d.zuletzt ? <>Zuletzt aufgeräumt {new Date(d.zuletzt).toLocaleString("de-CH")}: {zusammenfassen(d.ergebnis)}.</> : "Noch nie aufgeräumt."} Ausgetreten (noch gespeichert): {d.ausgetreten}.</p>
+
+    <div className="core-weg">
+      <div className="core-weg-kopf"><b>Auskunft über eine Person</b></div>
+      <p>Wer wissen will, welche Daten RESCOOL über sie oder ihr Kind speichert, bekommt sie hier als Datei. Jede Person kann ihre eigenen Daten auch selbst unter «Mein Konto» herunterladen.</p>
+      <label className="feld">Person suchen<input value={such} onChange={(e) => setSuch(e.target.value)} placeholder="Name, E-Mail oder Nummer" /></label>
+      {treffer.length > 0 && <ul className="core-treffer">{treffer.map((p) => <li key={p.id}>
+        <span>{p.nachname} {p.vorname}{p.status === "ausgetreten" && <span className="chip">ausgetreten</span>} <small className="leise">{p.email}</small></span>
+        <a className="knopf klein-knopf" href={`/api/verwaltung/datenschutz/personen/${p.id}/daten`} download>Daten herunterladen</a>
+      </li>)}</ul>}
+    </div>
+    <p className="leise core-tipp">Vorlagen für Auftragsbearbeitungsvertrag, technische und organisatorische Massnahmen und Verzeichnis der Bearbeitungstätigkeiten: beim RESCOOL-Team anfragen.</p>
+  </section>}</Laden>;
+}

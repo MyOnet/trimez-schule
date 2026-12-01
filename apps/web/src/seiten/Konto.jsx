@@ -29,6 +29,10 @@ export default function Konto() {
         <label className="feld">Neues Passwort wiederholen<input type="password" autoComplete="new-password" value={f.neu2} onChange={set("neu2")} required minLength={12} /></label>
         <div><button className="knopf haupt-knopf">Passwort ändern</button></div>
       </form>}
+      <section className="karte stapel"><h2>Meine Daten</h2>
+        <p>Alles, was RESCOOL über Sie gespeichert hat, als Datei (JSON). Passwörter und Schlüssel sind nicht dabei. Fragen zum Datenschutz beantwortet die Schulleitung.</p>
+        <div><a className="knopf" href="/api/konto/meine-daten" download>Meine Daten herunterladen</a></div>
+      </section>
     </div>
   );
 }

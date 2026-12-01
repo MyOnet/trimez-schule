@@ -63,6 +63,7 @@ export async function bauen({ log = false } = {}) {
   await app.register((await import("./routes/pulse.mjs")).default);
   await app.register((await import("./routes/core.mjs")).default);
   await app.register((await import("./routes/export.mjs")).default);
+  await app.register((await import("./routes/datenschutz.mjs")).default);
 
   // Oberfläche (gebaut mit Vite) ausliefern; alle anderen Pfade → index.html
   const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");
@@ -78,4 +79,8 @@ export async function bauen({ log = false } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const app = await bauen({ log: { level: "info" } });
   await app.listen({ port: Number(process.env.PORT || 5180), host: "0.0.0.0" });
+  // Löschfristen: einmal pro Tag und Schule (stündlich nachsehen, was fällig ist)
+  const { datenschutzLauf } = await import("./routes/datenschutz.mjs");
+  setTimeout(() => datenschutzLauf(app.log), 60_000);
+  setInterval(() => datenschutzLauf(app.log), 3600_000).unref();
 }
