@@ -36,6 +36,7 @@ import Raeume, { Raum } from "./seiten/Raum.jsx";
 import Mitteilungen, { Glocke } from "./seiten/Mitteilungen.jsx";
 import Formulare, { Formular, FormularOeffentlich } from "./seiten/Formulare.jsx";
 import Kalender from "./seiten/Kalender.jsx";
+import Gespraeche from "./seiten/Gespraeche.jsx";
 import Absenzen, { SchuelerAbsenzen } from "./seiten/Absenzen.jsx";
 import Ablage, { Laufwerk } from "./seiten/Ablage.jsx";
 import Zeugnisse from "./seiten/Zeugnisse.jsx";
@@ -262,6 +263,7 @@ export default function App() {
             <Route path="formulare" element={<Formulare />} />
             <Route path="formulare/:id" element={<Formular />} />
             <Route path="kalender" element={<Kalender />} />
+            <Route path="gespraeche" element={<Gespraeche />} />
             <Route path="absenzen" element={<Absenzen />} />
             <Route path="absenzen/schueler/:sid" element={<SchuelerAbsenzen />} />
             <Route path="ablage" element={<Ablage />} />

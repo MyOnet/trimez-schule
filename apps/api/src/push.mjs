@@ -18,8 +18,8 @@ const DIENSTE = /^https:\/\/([a-z0-9-]+\.)*(fcm\.googleapis\.com|googleapis\.com
 export const endpointErlaubt = (u) => typeof u === "string" && u.length <= 1000 && DIENSTE.test(u);
 
 /** Gruppen, die man einzeln ausschalten kann */
-export const PUSH_GRUPPEN = { pulse: "Nachrichten in PULSE", stundenplan: "Stundenplan und Vertretungen", note: "Korrigierte Prüfungen", auftrag: "Aufträge und Erinnerungen", absenz: "Absenzen", andere: "Weitere Mitteilungen" };
-export const gruppeVon = (art) => ({ stundenplan: "stundenplan", vertretung: "stundenplan", pulse: "pulse", note: "note", pruefung: "note", auftrag: "auftrag", erinnerung: "auftrag", absenz: "absenz" }[art] || "andere");
+export const PUSH_GRUPPEN = { pulse: "Nachrichten in PULSE", stundenplan: "Stundenplan und Vertretungen", note: "Korrigierte Prüfungen", auftrag: "Aufträge und Erinnerungen", absenz: "Absenzen", gespraech: "Gespräche und Sprechstunden", andere: "Weitere Mitteilungen" };
+export const gruppeVon = (art) => ({ stundenplan: "stundenplan", vertretung: "stundenplan", pulse: "pulse", note: "note", pruefung: "note", auftrag: "auftrag", erinnerung: "auftrag", absenz: "absenz", gespraech: "gespraech" }[art] || "andere");
 
 // Zum Testen: die letzten gesendeten Meldungen (statt sie wirklich zu senden, wenn PUSH_TEST gesetzt ist)
 export const gesendet = [];

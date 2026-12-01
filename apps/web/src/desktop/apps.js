@@ -7,6 +7,7 @@ export const APPS = {
   pulse:        { titel: "PULSE",         sym: "pulse",      farbe: ["#3240D6", "#7B5CF2"], gr: [1040, 680] },
   luma:         { titel: "LUMA",          sym: "luma",       farbe: ["#FFC21F", "#FFE36B"], dunkel: true, gr: [940, 680] },
   kalender:     { titel: "Kalender",      sym: "kalender",   farbe: ["#E2483A", "#F57D62"], gr: [1080, 720] },
+  gespraeche:   { titel: "Gespräche",     sym: "gespraeche", farbe: ["#5E6E0E", "#9AAE2E"], gr: [980, 700] },
   auftraege:    { titel: "Aufträge",      sym: "auftrag",    farbe: ["#0F8578", "#2EB8A6"], gr: [960, 680] },
   raum:         { titel: "Klassenräume",  sym: "raum",       farbe: ["#1C86CF", "#4FB7F2"], gr: [1000, 700] },
   notizbuch:    { titel: "Sheaf",         sym: "notizbuch",  farbe: ["#6A3FB5", "#9B6FE0"], gr: [1200, 780] },
@@ -49,16 +50,16 @@ export function appsFuer(ich, rechte) {
   const a = [];
   const dazu = (id, ok = true, titel) => { if (ok) a.push({ id, ...APPS[id], titel: titel || APPS[id].titel }); };
   if (nurEltern) {
-    dazu("eltern"); dazu("mitteilungen"); dazu("kalender"); dazu("matura", rechte.matura);
+    dazu("eltern"); dazu("gespraeche"); dazu("mitteilungen"); dazu("kalender"); dazu("matura", rechte.matura);
   } else if (schueler) {
     dazu("start"); dazu("pulse"); dazu("luma"); dazu("notizbuch"); dazu("kalender"); dazu("auftraege"); dazu("raum");
-    dazu("material"); dazu("meine-noten"); dazu("mitteilungen"); dazu("formulare"); dazu("ablage"); dazu("absenzen");
+    dazu("material"); dazu("meine-noten"); dazu("mitteilungen"); dazu("gespraeche"); dazu("formulare"); dazu("ablage"); dazu("absenzen");
     dazu("matura", rechte.matura); dazu("lernumgebung");
   } else {
     const u = ich.unterrichtet;
     dazu("start"); dazu("pulse"); dazu("core"); dazu("unterricht", true, rechte["unterricht.verwalten"] || verwalten ? "Unterricht" : "Mein Unterricht");
     dazu("notizbuch", u); dazu("luma", u); dazu("kalender"); dazu("auftraege", u); dazu("raum", u);
-    dazu("material", rechte["material.erstellen"]); dazu("pruefungen", rechte["pruefung.verwalten"]); dazu("mitteilungen");
+    dazu("material", rechte["material.erstellen"]); dazu("pruefungen", rechte["pruefung.verwalten"]); dazu("mitteilungen"); dazu("gespraeche", u);
     dazu("formulare", rechte["formular.verwalten"]); dazu("ablage"); dazu("absenzen", u || rechte.absenzen); dazu("klassen");
     dazu("zeugnisse", rechte.zeugnisse); dazu("matura", rechte.matura, "Maturaarbeiten");
   }

@@ -47,6 +47,14 @@ const ZEICHEN = {
     <rect x="20" y="9" width="4.5" height="10" rx="2.2" fill={W} /><rect x="39.5" y="9" width="4.5" height="10" rx="2.2" fill={W} />
     <text x="32" y="45.5" textAnchor="middle" fontFamily="'Bricolage Grotesque Variable', system-ui, sans-serif" fontWeight="800" fontSize="19" fill="#C2362A">{tag}</text>
   </>,
+  // Gespräche: zwei Sprechblasen, in der grossen eine Uhr
+  gespraeche: () => <>
+    <path d="M30 22h20a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5h-2v7l-7-7H30a5 5 0 0 1-5-5V27a5 5 0 0 1 5-5z" fill={H} />
+    <path d="M14 11h22a6 6 0 0 1 6 6v15a6 6 0 0 1-6 6H22l-8 7v-7a6 6 0 0 1-6-6V17a6 6 0 0 1 6-6z" fill={W} />
+    <circle cx="25" cy="24.5" r="8" fill="none" stroke="#5E6E0E" strokeWidth="2.6" />
+    <path d="M25 20v5l3.4 2.2" stroke="#5E6E0E" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <circle cx="48" cy="14" r="4.5" fill={GELB} />
+  </>,
   mitteilungen: () => <>
     <path d="M32 11a14 14 0 0 1 14 14v9l5 7H13l5-7v-9a14 14 0 0 1 14-14z" fill={W} />
     <path d="M26 45a6 6 0 0 0 12 0z" fill={H} />

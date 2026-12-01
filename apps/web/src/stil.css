@@ -857,3 +857,45 @@ body.lu-mit-tabs .datei-ansicht { top: 46px; }
 .push-geraete { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .push-geraete li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--flaeche2); }
 .push-geraete li button { margin-left: auto; }
+
+/* Gespräche und Sprechstunden */
+.gs { --gs: #5E6E0E; --gs-hell: #EEF2D6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gs { --gs: #B9CC4A; --gs-hell: #2A3112; } }
+:root[data-theme="dark"] .gs { --gs: #B9CC4A; --gs-hell: #2A3112; }
+.gs-block { margin-top: 22px; display: grid; gap: 12px; }
+.gs-block h2 { margin: 0; }
+.gs-block-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gs-termine { display: grid; gap: 8px; }
+.gs-termin { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; background: var(--flaeche); border: 1px solid var(--linie); }
+.gs-datum { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 12px; background: var(--gs-hell); color: var(--gs); line-height: 1; flex: none; }
+.gs-datum b { font: 800 1.4rem var(--titel); }
+.gs-datum span { font-size: .75rem; font-weight: 700; }
+.gs-termin-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.gs-lps { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.gs-lp { padding: 14px 16px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); display: grid; gap: 10px; align-content: start; }
+.gs-lp header { display: flex; align-items: center; gap: 10px; }
+.gs-lp header > div { display: grid; flex: 1; min-width: 0; }
+.gs-lp header .leise { font-size: .85rem; }
+.gs-initialen { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--gs); color: #fff; font-weight: 800; font-size: .85rem; flex: none; }
+.gs-tag { display: grid; gap: 6px; }
+.gs-tag-name { font-size: .85rem; font-weight: 700; color: var(--text2); }
+.gs-zeiten { display: flex; flex-wrap: wrap; gap: 6px; }
+.gs-zeit { font: inherit; font-size: .88rem; font-variant-numeric: tabular-nums; padding: 6px 11px; border-radius: 999px; border: 1.5px solid var(--gs); background: transparent; color: var(--gs); font-weight: 700; cursor: pointer; }
+.gs-zeit:hover:not(:disabled) { background: var(--gs); color: #fff; }
+.gs-zeit:disabled { opacity: .45; cursor: default; }
+.gs-zeit.frei { border-style: dashed; border-color: var(--linie2); color: var(--text2); font-weight: 600; cursor: default; }
+.gs-zeit.belegt { background: var(--gs); color: #fff; font-weight: 600; }
+.gs-zeit.belegt b { margin-right: 4px; }
+.gs-keine { margin: 0; font-size: .9rem; }
+.gs-fenster-liste { display: grid; gap: 10px; }
+.gs-fenster { padding: 14px 16px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); display: grid; gap: 10px; }
+.gs-fenster header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gs-fenster header > div { flex: 1; min-width: 200px; }
+.gs-form { display: grid; gap: 10px; }
+.gs-arten { border: 0; padding: 0; margin: 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.gs-arten legend { font-weight: 700; font-size: .9rem; margin-bottom: 6px; }
+.gs-arten label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.gs-arten input { width: 18px; height: 18px; min-height: 0; accent-color: var(--gs); }
+.gs-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.gs-dl dt { font-weight: 700; color: var(--text2); }
+.gs-dl dd { margin: 0; }

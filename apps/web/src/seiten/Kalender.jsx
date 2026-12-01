@@ -8,7 +8,7 @@ import { wochenbeginn, plusTage, kalenderwoche } from "@schule/shared";
 import { useIch } from "../App.jsx";
 
 const TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa"];
-const ART = { pruefung: "Prüfung", anlass: "Anlass", ferien: "Ferien", sonstig: "Termin" };
+const ART = { pruefung: "Prüfung", anlass: "Anlass", ferien: "Ferien", sonstig: "Termin", gespraech: "Gespräch" };
 const heute = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
 const uhr = (iso) => new Date(iso).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
 const tagIso = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });

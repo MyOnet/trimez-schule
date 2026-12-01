@@ -66,6 +66,7 @@ export async function bauen({ log = false } = {}) {
   await app.register((await import("./routes/datenschutz.mjs")).default);
   await app.register((await import("./routes/vertretungen.mjs")).default);
   await app.register((await import("./routes/push.mjs")).default);
+  await app.register((await import("./routes/sprechstunden.mjs")).default);
 
   // Oberfläche (gebaut mit Vite) ausliefern; alle anderen Pfade → index.html
   const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");

@@ -4,6 +4,7 @@ import { sql, mitSchule } from "../db.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
 import { kontext } from "../kontext.mjs";
+import { gespraecheImKalender } from "./sprechstunden.mjs";
 import { hash, zufall } from "../krypto.mjs";
 import { pruefe, darf, LEKTIONEN_STANDARD, PRUEFUNGSLIMIT_STANDARD, wochentag, wochenbeginn, plusTage, abWoche, zuerich, pruefungslimit, untisLesen } from "@schule/shared";
 import { id, optId, text, pflicht, datum, optDatum, zeitpunkt, unterrichtLaden, schuelerVon, lehrpersonenVon, mitteilen, dateiLesen, heute } from "../hilfen.mjs";
@@ -73,6 +74,11 @@ export async function kalenderVon(q, ctx, von, bis) {
   for (const a of vertrete) {
     const z = zeit[a.lektion]; if (!z || meine.includes(a.unterricht_id)) continue;
     eintraege.push({ typ: "lektion", datum: a.tag, lektion: a.lektion, von: zuerich(a.tag, z.von), bis: zuerich(a.tag, z.bis), unterricht_id: a.unterricht_id, fach: a.fach, farbe: a.farbe, klasse: a.klasse, raum: a.raum, aenderung: { art: "vertretung", text: a.text, label: "Sie vertreten" } });
+  }
+  for (const g of await gespraecheImKalender(q, ctx.personId, von, bis)) {
+    const lp = g.lehrperson_id === ctx.personId;
+    eintraege.push({ typ: "termin", art: "gespraech", id: g.id, quelle: "gespraech", titel: lp ? `Gespräch mit ${g.gebucht_von}${g.gebucht_von !== g.kind ? ` (${g.kind})` : ""}` : `Gespräch bei ${g.lehrperson}`,
+      von: new Date(g.beginn).toISOString(), bis: new Date(g.ende).toISOString(), ganztag: false, ort: g.art === "vor_ort" ? g.ort : g.art === "online" ? "online" : "Telefon" });
   }
   for (const t of termine) eintraege.push({ typ: "termin", id: t.id, art: t.art, titel: t.titel, beschreibung: t.beschreibung, von: t.von, bis: t.bis, ganztag: t.ganztag, fuer: t.fuer, ort: t.ort, fach: t.fach, farbe: t.farbe, klasse: t.klasse, unterricht_id: t.unterricht_id, eigen: t.erstellt_von === ctx.personId });
   // Prüfungen mit Datum, die (noch) keinen Termin haben
