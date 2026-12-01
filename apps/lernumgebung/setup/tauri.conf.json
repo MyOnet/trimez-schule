@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RESCOOL Setup",
+  "version": "1.0.0",
+  "identifier": "ch.rescool.setup",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "label": "main", "title": "RESCOOL installieren", "width": 880, "height": 560, "resizable": false, "maximizable": false,
+      "decorations": false, "center": true, "shadow": true, "visible": false
+    }],
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self'" }
+  },
+  "bundle": { "active": false, "icon": ["../app/icons/32x32.png", "../app/icons/128x128.png", "../app/icons/icon.ico", "../app/icons/icon.png"] }
+}

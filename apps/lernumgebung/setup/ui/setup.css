@@ -1,0 +1,84 @@
+/* RESCOOL Setup: der Abendhimmel des RESCOOL-Desktops, der Dock füllt sich während der Installation. */
+@font-face { font-family: "Bricolage"; src: url("fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: block; }
+@font-face { font-family: "Atkinson"; src: url("fonts/atkinson.woff2") format("woff2"); font-weight: 200 800; font-display: block; }
+
+:root {
+  --nacht: #0C1240; --indigo: #17217A; --blau: #2B36A8; --flieder: #8E6FB8;
+  --kreide: #F1F3FF; --kreide2: rgba(230, 233, 255, .72); --marker: #FFDB3D; --tinte: #141B2D; --rot: #FF8A7A;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+body {
+  background: var(--nacht); color: var(--kreide);
+  font: 400 15px/1.55 "Atkinson", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; position: relative;
+}
+
+/* Himmel */
+.himmel { position: absolute; inset: 0; z-index: 0;
+  background: radial-gradient(80% 60% at 8% 0%, rgba(84, 104, 255, .55), transparent 65%),
+              linear-gradient(180deg, var(--nacht) 0%, var(--indigo) 42%, var(--blau) 72%, #5C55B4 90%, var(--flieder) 100%); }
+.sonne { position: absolute; width: 620px; height: 420px; right: -150px; bottom: -190px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 207, 77, .62), rgba(255, 170, 60, .16) 60%, transparent);
+  transition: transform 2.4s cubic-bezier(.2, .7, .2, 1), opacity 1.2s; transform: translateY(70px); opacity: .55; }
+body[data-schritt="laeuft"] .sonne { transform: translateY(35px); opacity: .8; }
+body[data-schritt="fertig"] .sonne { transform: translateY(0); opacity: 1; }
+.wellen { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 220px; }
+
+/* Fensterleiste */
+.leiste { position: relative; z-index: 2; height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 22px; }
+.marke { display: inline-flex; align-items: center; gap: 9px; font: 800 13px/1 "Bricolage", sans-serif; letter-spacing: .14em; color: var(--kreide2); }
+.marke-r { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(155deg, #5A6DF2, #2C3FC4); box-shadow: inset 0 -3px 0 var(--marker); }
+.knoepfe { display: flex; gap: 2px; }
+.fk { width: 38px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--kreide2); display: grid; place-items: center; }
+.fk svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.fk:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+#zu:hover { background: #E2483A; color: #fff; }
+.fk:disabled { opacity: .3; pointer-events: none; }
+.fk:focus-visible, button:focus-visible { outline: 2px solid var(--marker); outline-offset: 3px; }
+
+/* Text */
+.inhalt { position: relative; z-index: 1; padding: 30px 64px 0; }
+.text { max-width: 470px; }
+h1 { margin: 0 0 14px; font: 750 46px/1.02 "Bricolage", sans-serif; letter-spacing: -.035em; color: #fff; text-wrap: balance; }
+#text { margin: 0 0 26px; font-size: 16px; color: var(--kreide2); max-width: 42ch; }
+.aktionen { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-height: 48px; }
+button { font: inherit; cursor: pointer; }
+.haupt { height: 48px; padding: 0 26px; border-radius: 14px; border: 0; background: var(--marker); color: var(--tinte); font: 800 16px/1 "Bricolage", sans-serif; letter-spacing: -.01em;
+  box-shadow: 0 10px 30px -10px rgba(255, 219, 61, .65), inset 0 -3px 0 rgba(0, 0, 0, .12); transition: transform .12s, box-shadow .12s; }
+.haupt:hover { transform: translateY(-1px); box-shadow: 0 14px 34px -10px rgba(255, 219, 61, .8), inset 0 -3px 0 rgba(0, 0, 0, .12); }
+.haupt:active { transform: translateY(1px); }
+.neben { height: 48px; padding: 0 20px; border-radius: 14px; border: 1.5px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .06); color: #fff; font-weight: 700; }
+.neben:hover { background: rgba(255, 255, 255, .12); }
+.klein { margin: 16px 0 0; font-size: 12.5px; color: rgba(230, 233, 255, .5); }
+.klein button { background: none; border: 0; padding: 0; color: var(--kreide2); text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+
+/* Fehler */
+body[data-schritt="fehler"] h1 { color: #fff; }
+body[data-schritt="fehler"] #text { color: var(--rot); }
+
+/* Dock */
+.dock-bereich { position: absolute; z-index: 1; left: 0; right: 0; bottom: 30px; display: grid; justify-items: center; gap: 12px; }
+.status { margin: 0; height: 20px; font-size: 13px; color: var(--kreide2); letter-spacing: .01em; }
+.dock { display: flex; gap: 10px; padding: 10px; border-radius: 24px; background: rgba(12, 18, 64, .38); border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: blur(14px); }
+.platz { width: 58px; height: 58px; border-radius: 15px; position: relative; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .1); }
+.kachel { position: absolute; inset: 0; opacity: 0; transform: translateY(-46px) scale(.7); }
+.kachel svg { width: 58px; height: 58px; display: block; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .28)); }
+.platz.da .kachel { animation: landen .62s cubic-bezier(.3, 1.45, .55, 1) forwards; }
+@keyframes landen { 0% { opacity: 0; transform: translateY(-46px) scale(.7); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+/* Vorschau auf der Startseite: die Apps schimmern schon durch */
+body[data-schritt="start"] .platz .kachel, body[data-schritt="fehler"] .platz .kachel { opacity: .22; transform: none; filter: grayscale(.4); }
+body[data-schritt="fertig"] .platz:first-child .kachel { animation: landen .62s cubic-bezier(.3, 1.45, .55, 1) forwards, hupf 1.1s .7s ease-in-out 2; }
+@keyframes hupf { 50% { transform: translateY(-10px); } }
+.platz[title]::after { content: attr(title); position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); padding: 4px 9px; border-radius: 8px;
+  background: rgba(12, 18, 64, .9); font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.platz[title]:hover::after { opacity: 1; }
+.punkt { position: absolute; left: 50%; bottom: -7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #fff; opacity: 0; }
+body[data-schritt="fertig"] .platz:first-child .punkt { opacity: .85; transition: opacity .3s 1s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .platz.da .kachel, body[data-schritt="fertig"] .platz:first-child .kachel { animation: none !important; opacity: 1; transform: none; }
+  .sonne { transition: none; }
+}

@@ -29,7 +29,7 @@ Nur falls bereits ein exportierbares Zertifikat vorhanden ist.
 
 ### Prüfen
 
-Rechtsklick auf `RESCOOL_…_x64-setup.exe` → Eigenschaften → **Digitale Signaturen**: dort steht der Firmenname. SmartScreen vertraut einer neuen Signatur nicht immer sofort; mit Artifact Signing verschwindet die Warnung in der Regel schnell.
+Rechtsklick auf `RESCOOL-Setup-….exe` (das Setup zum Herunterladen) und `RESCOOL_…_x64-setup.exe` → Eigenschaften → **Digitale Signaturen**: dort steht der Firmenname. SmartScreen vertraut einer neuen Signatur nicht immer sofort; mit Artifact Signing verschwindet die Warnung in der Regel schnell.
 
 ## macOS
 

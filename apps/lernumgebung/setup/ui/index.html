@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<title>RESCOOL installieren</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body data-schritt="start">
+  <div class="himmel" aria-hidden="true"><div class="sonne"></div><svg class="wellen" viewBox="0 0 880 220" preserveAspectRatio="none"><path d="M0 120C160 70 300 150 470 110S760 40 880 80V220H0Z" fill="rgba(255,255,255,.06)"/><path d="M0 160C190 120 330 190 520 150S770 110 880 140V220H0Z" fill="rgba(12,18,64,.28)"/></svg></div>
+
+  <header class="leiste" data-tauri-drag-region>
+    <span class="marke" data-tauri-drag-region><span class="marke-r" aria-hidden="true"></span>RESCOOL</span>
+    <span class="knoepfe">
+      <button class="fk" id="min" aria-label="Minimieren"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button class="fk" id="zu" aria-label="Schliessen"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+    </span>
+  </header>
+
+  <main class="inhalt">
+    <section class="text" aria-live="polite">
+      <h1 id="titel">RESCOOL installieren</h1>
+      <p id="text">Übersicht, PULSE, Sheaf, LUMA, Onyx und der Prüfungsmodus in einer App. Die Installation dauert etwa eine halbe Minute.</p>
+      <div class="aktionen" id="aktionen">
+        <button class="haupt" id="los">Installieren</button>
+      </div>
+      <p class="klein" id="klein"></p>
+    </section>
+  </main>
+
+  <div class="dock-bereich">
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="dock" id="dock" role="img" aria-label="RESCOOL-Apps"></div>
+  </div>
+
+<script src="kacheln.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

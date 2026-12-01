@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-klassisch"
+description = "Enables the klassisch command without any pre-configured scope."
+commands.allow = ["klassisch"]
+
+[[permission]]
+identifier = "deny-klassisch"
+description = "Denies the klassisch command without any pre-configured scope."
+commands.deny = ["klassisch"]

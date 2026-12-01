@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-installieren"
+description = "Enables the installieren command without any pre-configured scope."
+commands.allow = ["installieren"]
+
+[[permission]]
+identifier = "deny-installieren"
+description = "Denies the installieren command without any pre-configured scope."
+commands.deny = ["installieren"]
