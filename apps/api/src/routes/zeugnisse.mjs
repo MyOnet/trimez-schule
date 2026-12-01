@@ -15,7 +15,7 @@ async function semesterWahl(q, schuljahrId, sid) {
 }
 
 /** Alles für die Zeugnisse einer Klasse in einem Semester */
-async function zeugnisDaten(q, kid, semId, nurSchueler = null) {
+export async function zeugnisDaten(q, kid, semId, nurSchueler = null) {
   const [k] = await q(`SELECT k.id, k.name, k.stufe, k.profil, k.schuljahr_id, j.bezeichnung AS schuljahr, p.vorname || ' ' || p.nachname AS klp
     FROM klasse k JOIN schuljahr j ON j.id = k.schuljahr_id LEFT JOIN person p ON p.id = k.klassenlehrperson_id WHERE k.id = $1`, [kid]);
   if (!k) fehler(404, "Klasse nicht gefunden.");

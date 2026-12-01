@@ -6,6 +6,7 @@ import { useLaden, Laden, Dialog, Symbol, useMeldung, tagCH, initialen } from ".
 import { AppLogo } from "../../desktop/logos.jsx";
 import { APPS } from "../../desktop/apps.js";
 import Anmeldung from "./Anmeldung.jsx";
+import Export from "./Export.jsx";
 import "./core.css";
 
 const TAGE = ["", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -429,6 +430,7 @@ function Verwaltung({ zustand, kurz }) {
         <span><b>{t}</b><small>{txt}</small></span>
       </Link>)}
       {!d.darf.verwalten && <p className="leise core-tipp">Personen, Fächer, Schuljahre und den Import verwaltet die Administration.</p>}
+      {d.darf.zeugnisse && <div style={{ gridColumn: "1 / -1" }}><Export /></div>}
       {d.darf.einstellungen && <div style={{ gridColumn: "1 / -1" }}><Anmeldung /></div>}
     </div>;
   }}</Laden>;
