@@ -555,11 +555,16 @@ fieldset.teile:disabled .teil-karte { opacity: .8; }
 /* Schüler/in: Prüfung jetzt */
 .pruefung-jetzt { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px 18px; align-items: end; padding: 18px 22px; margin-bottom: 24px;
   background: var(--tafel); color: var(--kreide); border-radius: 16px; box-shadow: var(--schatten2); }
-.pruefung-jetzt > div span { display: block; font-size: .82rem; color: var(--gelb); font-weight: 800; }
+.pruefung-jetzt > div span { display: flex; margin-bottom: 2px; align-items: center; gap: 7px; font-size: .82rem; color: var(--rot); font-weight: 800; }
+.pruefung-jetzt > div span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pj-puls 1.6s ease-in-out infinite; }
+@keyframes pj-puls { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pruefung-jetzt > div span::before { animation: none; } }
 .pruefung-jetzt > div b { font: 650 1.25rem var(--titel); }
 .code-feld { display: grid; gap: 4px; font-size: .78rem; color: var(--kreide2); font-weight: 700; }
-.code-feld input { width: 10.5ch; font: 700 1.5rem/1 var(--titel); letter-spacing: .18em; text-transform: uppercase; text-align: center; background: var(--tafel3); color: #fff; border-color: rgba(255,255,255,.15); min-height: 52px; }
-.pruefung-jetzt .feld-fehler { color: #FFB4A3; }
+.code-feld input { width: 10.5ch; font: 700 1.5rem/1 var(--titel); letter-spacing: .18em; text-transform: uppercase; text-align: center; background: var(--flaeche2); color: var(--text); border: 1.5px solid var(--linie2); min-height: 52px; }
+.code-feld input::placeholder { color: var(--leise); opacity: .45; }
+.code-feld input:focus { border-color: var(--gruen); background: var(--flaeche); }
+.pruefung-jetzt .feld-fehler { color: var(--rot); }
 @media (max-width: 640px) { .pruefung-jetzt { grid-template-columns: 1fr; } .code-feld input { width: 100%; } }
 
 /* Prüfungsmodus */

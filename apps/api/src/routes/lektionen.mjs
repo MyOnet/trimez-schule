@@ -166,6 +166,11 @@ export default async function (app) {
           AND now() <= p.gestartet_am + make_interval(mins => p.dauer_min + v.zuschlag_min) + interval '20 minutes'))
       ORDER BY v.gestartet_am DESC LIMIT 1`, [req.ctx.personId]);
     if (v) return { pflicht: true, grund: "pruefung", titel: v.titel, ziel: `/pruefung/${v.id}` };
+    // Prüfung mit Lernumgebung läuft, aber noch nicht begonnen (z. B. eben aus der App in den Prüfungsmodus gewechselt):
+    // gesperrt bleiben, bis der Code eingegeben und die Prüfung abgegeben ist
+    const [o] = await q(`SELECT p.titel FROM pruefung p WHERE p.status = 'laeuft' AND p.unterricht_id = ANY($1) AND p.einstellungen->>'modus' = 'lernumgebung'
+      AND NOT EXISTS (SELECT 1 FROM versuch v WHERE v.pruefung_id = p.id AND v.schueler_id = $2) ORDER BY p.gestartet_am DESC LIMIT 1`, [[...req.ctx.unterricht], req.ctx.personId]);
+    if (o) return { pflicht: true, grund: "pruefung_beginnen", titel: o.titel, ziel: "/" };
     const [l] = await q(`SELECT l.id, f.name AS fach FROM lektion l JOIN unterricht u ON u.id = l.unterricht_id JOIN fach f ON f.id = u.fach_id
       LEFT JOIN lektion_teilnahme t ON t.lektion_id = l.id AND t.schueler_id = $2
       WHERE l.unterricht_id = ANY($1) AND l.lernumgebung AND ${LAUFEND} AND t.entlassen_am IS NULL ORDER BY l.gestartet_am DESC LIMIT 1`, [[...req.ctx.unterricht], req.ctx.personId]);

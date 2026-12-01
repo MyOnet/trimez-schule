@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useIch } from "../App.jsx";
 import { useLaden, Laden, Note, Verteilung, Symbol } from "../ui.jsx";
+import { LernumgebungNoetig, onyxApp } from "./pruefung/Pruefungsmodus.jsx";
 
 const datumLang = () => new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" });
 
@@ -93,12 +94,16 @@ function MeineLektionen({ kurz }) {
 function MeinePruefungen({ kurz }) {
   const z = useLaden("/api/meine-pruefungen"); const nav = useNavigate();
   const [code, setCode] = useState(""); const [fehler, setFehler] = useState(""); const [laeuft, setLaeuft] = useState(false);
+  const [sperre, setSperre] = useState(null); // in der RESCOOL-App: in den Prüfungsmodus wechseln
   if (!z.daten) return null;
+  if (sperre) return <LernumgebungNoetig text={sperre} kurz={kurz} />;
   const { laufend, zurueck } = z.daten;
   const beitreten = async (e) => {
     e.preventDefault(); setFehler(""); setLaeuft(true);
     try { const r = await api("/api/pruefungen/beitreten", { methode: "POST", daten: { code } }); nav(`/s/${kurz}/pruefung/${r.versuch_id}`); }
-    catch (x) { setFehler(x.feld === "lernumgebung" ? <>{x.message} <Link to={`/s/${kurz}/lernumgebung`} style={{ color: "inherit" }}>So geht es</Link></> : x.message); setLaeuft(false); }
+    catch (x) {
+      if (x.feld === "lernumgebung" && onyxApp()) { setSperre(x.message); setLaeuft(false); return; }
+      setFehler(x.feld === "lernumgebung" ? <>{x.message} <Link to={`/s/${kurz}/lernumgebung`} style={{ color: "inherit" }}>So geht es</Link></> : x.message); setLaeuft(false); }
   };
   return <>
     {laufend.map((p) => p.versuch_id && p.versuch_status === "laeuft"

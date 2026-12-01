@@ -225,9 +225,15 @@ function Quittung({ d, kurz }) {
 }
 
 // Prüfung verlangt die Lernumgebung, die Seite läuft aber im normalen Browser (oder in einer veralteten App)
-function LernumgebungNoetig({ text, kurz }) {
+// Die RESCOOL-App (normaler Modus) stellt rescoolOnyx im obersten Fenster bereit; Seiten laufen oft in einem Fenster des Desktops (iframe)
+export function onyxApp() {
+  if (typeof window === "undefined") return undefined;
+  if (window.rescoolOnyx) return window.rescoolOnyx;
+  try { return window.top !== window && window.top.rescoolOnyx ? window.top.rescoolOnyx : undefined; } catch { return undefined; }
+}
+export function LernumgebungNoetig({ text, kurz }) {
   const nav = useNavigate();
-  const onyx = typeof window !== "undefined" ? window.rescoolOnyx : undefined; // in der RESCOOL-App (normaler Modus)
+  const onyx = onyxApp(); // in der RESCOOL-App (normaler Modus)
   const [onyxFehler, setOnyxFehler] = useState(null);
   const [gestartet, setGestartet] = useState(false);
   const [countdown, setCountdown] = useState(onyx ? 3 : null); // die App wechselt nach 3 Sekunden selbst in den Prüfungsmodus

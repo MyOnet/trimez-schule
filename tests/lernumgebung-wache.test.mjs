@@ -53,4 +53,18 @@ describe("Wache der Lernumgebung", () => {
     expect((await call("GET", "/api/lernumgebung/pflicht", lea)).json().pflicht).toBe(false);
     expect((await call("GET", "/api/lernumgebung/pflicht", elias)).json().pflicht).toBe(false);
   });
+  it("Prüfung mit Lernumgebung läuft, noch nicht begonnen: gesperrt bleiben, bis begonnen und abgegeben", async () => {
+    const pg = (await import("pg")).default;
+    const c = new pg.Client({ connectionString: "postgres://schule_owner:dev-owner@localhost/schule" }); await c.connect();
+    const [{ id: pid }] = (await c.query("SELECT id FROM pruefung WHERE titel = 'Kleider machen Leute'")).rows;
+    await c.query("UPDATE pruefung SET einstellungen = einstellungen || '{\"modus\": \"lernumgebung\"}' WHERE id = $1", [pid]);
+    expect((await call("GET", "/api/lernumgebung/pflicht", lea)).json().pflicht).toBe(false); // noch nicht gestartet
+    const code = (await call("POST", `/api/pruefungen/${pid}/starten`, lp)).json().startcode;
+    expect((await call("GET", "/api/lernumgebung/pflicht", lea)).json()).toMatchObject({ pflicht: true, grund: "pruefung_beginnen", ziel: "/" });
+    // im normalen Browser (oder der App im normalen Modus) lässt sich nicht beitreten
+    expect((await call("POST", "/api/pruefungen/beitreten", lea, { code })).json().feld).toBe("lernumgebung");
+    await call("POST", `/api/pruefungen/${pid}/beenden`, lp);
+    expect((await call("GET", "/api/lernumgebung/pflicht", lea)).json().pflicht).toBe(false);
+    await c.end();
+  });
 });
