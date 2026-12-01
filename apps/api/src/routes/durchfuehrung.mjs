@@ -3,6 +3,7 @@
 //   Schüler/in: mit Code beitreten, Antworten laufend speichern (auch nach Verbindungsunterbruch), abgeben mit Quittung,
 //               Ergebnis ansehen, sobald die Lehrperson die Korrektur zurückgibt.
 // Lösungen verlassen den Server nie, solange die Prüfung läuft.
+import { mitteilen } from "../hilfen.mjs";
 import crypto from "node:crypto";
 import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
@@ -404,6 +405,8 @@ export default async function (app) {
     if (offen) fehler(409, `Bei ${offen === 1 ? "einer Person" : offen + " Personen"} sind noch Aufgaben nicht korrigiert.`);
     await q("UPDATE pruefung SET status = 'zurueckgegeben', zurueckgegeben_am = now() WHERE id = $1", [p.id]);
     await protokolliere(q, req, "pruefung.zurueckgegeben", "pruefung", p.id);
+    for (const v of await q("SELECT id, schueler_id FROM versuch WHERE pruefung_id = $1 AND status <> 'laeuft'", [p.id]))
+      await mitteilen(q, [v.schueler_id], { art: "note", titel: `«${p.titel}» ist korrigiert`, text: "Ergebnis und Rückmeldungen ansehen.", link: `/ergebnis/${v.id}`, schluessel: `rueckgabe:${v.id}` });
     return { ok: true };
   }));
 }

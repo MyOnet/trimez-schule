@@ -3,6 +3,7 @@
 // Administration den eigenen Schüler/innen und dem ganzen Kollegium. Eltern haben kein PULSE.
 // Klassenchats: einer pro Klasse, Mitglieder ergeben sich aus der Klasse (Schüler/innen) und dem Unterricht (Lehrpersonen).
 // Lehrpersonen moderieren: Nachrichten löschen, anheften, «nur Lehrpersonen schreiben». Die Administration liest keine Gespräche.
+import { pushVormerken } from "../push.mjs";
 import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
@@ -227,6 +228,13 @@ export default async function (app) {
     const [n] = await q("INSERT INTO nachricht (gespraech_id, autor_id, text, antwort_auf) VALUES ($1,$2,$3,$4) RETURNING id, erstellt_am", [g.id, ctx.personId, t, antwort]);
     await q("UPDATE gespraech SET letzte_am = $1 WHERE id = $2", [n.erstellt_am, g.id]);
     await q("UPDATE gespraech_mitglied SET gelesen_bis = $1 WHERE gespraech_id = $2 AND person_id = $3", [n.erstellt_am, g.id, ctx.personId]);
+    // Push an alle anderen, die das Gespräch nicht stumm geschaltet haben
+    const an = (await q("SELECT person_id FROM gespraech_mitglied WHERE gespraech_id = $1 AND person_id <> $2 AND NOT stumm", [g.id, ctx.personId])).map((r) => r.person_id);
+    if (an.length) {
+      const [ich] = await q("SELECT vorname, nachname FROM person WHERE id = $1", [ctx.personId]);
+      const wer = ich ? `${ich.vorname} ${ich.nachname}` : "Neue Nachricht";
+      await pushVormerken(q, an, { art: "pulse", titel: g.art === "direkt" ? wer : `${wer} in ${g.titel || "PULSE"}`, text: t.length > 160 ? t.slice(0, 157) + " …" : t, link: `/pulse/${g.id}` });
+    }
     return { id: n.id, erstellt_am: n.erstellt_am };
   }));
 

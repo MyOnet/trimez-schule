@@ -2,6 +2,7 @@
 // Eingaben prüfen, Unterricht und Klasse laden, Mitteilungen verschicken, Dateien annehmen und ausliefern.
 import crypto from "node:crypto";
 import { fehler } from "./fehler.mjs";
+import { pushVormerken } from "./push.mjs";
 import { speicher, neuerKey } from "./material/speicher.mjs";
 import { dateiart, sauberName, inhaltPasst, MAX_GROESSE, INLINE } from "./material/dateien.mjs";
 
@@ -50,13 +51,15 @@ export const name = (p) => (p ? `${p.vorname} ${p.nachname}` : "");
  * link: Pfad innerhalb der Schule, z. B. «/auftraege/…»
  */
 export async function mitteilen(q, personen, { art, titel, text: t = "", link = null, schluessel = null }) {
-  let n = 0;
+  const neu = [];
   for (const pid of new Set(personen.filter(Boolean))) {
     const r = await q(`INSERT INTO mitteilung (person_id, art, titel, text, link, schluessel) VALUES ($1,$2,$3,$4,$5,$6)
       ON CONFLICT (person_id, schluessel) WHERE schluessel IS NOT NULL DO NOTHING RETURNING id`, [pid, art, String(titel).slice(0, 200), String(t).slice(0, 1000), link, schluessel]);
-    n += r.length;
+    if (r.length) neu.push(pid);
   }
-  return n;
+  // auch als Push aufs Handy bzw. den Computer (wer das eingeschaltet hat)
+  if (neu.length) await pushVormerken(q, neu, { art, titel, text: t, link: link || "" });
+  return neu.length;
 }
 
 /* ---------- Dateien ---------- */

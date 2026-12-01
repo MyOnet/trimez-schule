@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { useIch } from "../App.jsx";
 import { useMeldung } from "../ui.jsx";
 import { TEXTE } from "@schule/shared";
+import PushEinstellungen from "./PushEinstellungen.jsx";
 
 export default function Konto() {
   const ich = useIch(); const { kurz } = useParams(); const meld = useMeldung();
@@ -29,6 +30,7 @@ export default function Konto() {
         <label className="feld">Neues Passwort wiederholen<input type="password" autoComplete="new-password" value={f.neu2} onChange={set("neu2")} required minLength={12} /></label>
         <div><button className="knopf haupt-knopf">Passwort ändern</button></div>
       </form>}
+      <PushEinstellungen />
       <section className="karte stapel"><h2>Meine Daten</h2>
         <p>Alles, was RESCOOL über Sie gespeichert hat, als Datei (JSON). Passwörter und Schlüssel sind nicht dabei. Fragen zum Datenschutz beantwortet die Schulleitung.</p>
         <div><a className="knopf" href="/api/konto/meine-daten" download>Meine Daten herunterladen</a></div>

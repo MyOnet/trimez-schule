@@ -845,3 +845,15 @@ body.lu-mit-tabs .datei-ansicht { top: 46px; }
 .pm-vorgemerkt > div { max-width: 460px; background: var(--flaeche); border-radius: 18px; padding: 26px 28px; box-shadow: var(--schatten2); }
 .pm-vorgemerkt b { font: 700 1.3rem var(--titel); }
 .pm-vorgemerkt p { margin: 8px 0 0; color: var(--text2); line-height: 1.5; }
+
+/* Mein Konto › Benachrichtigungen */
+.push-arten { border: 1px solid var(--linie); border-radius: 12px; padding: 10px 14px 12px; margin: 0; display: grid; gap: 6px; }
+.push-arten legend { font-weight: 700; padding: 0 6px; }
+.push-art { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; cursor: pointer; }
+.push-art input { width: 18px; height: 18px; min-height: 0; }
+.push-vorschau { border-top: 1px solid var(--linie); padding-top: 8px; margin-top: 4px; }
+.push-vorschau small { flex-basis: 100%; padding-left: 28px; }
+.push-titel { font-size: .95rem; margin: 0 0 6px; }
+.push-geraete { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.push-geraete li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--flaeche2); }
+.push-geraete li button { margin-left: auto; }

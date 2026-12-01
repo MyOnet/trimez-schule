@@ -65,6 +65,8 @@ node tests/e2e-phase7.mjs    # Unterrichtsmodus: Lektion, Browser und App, an al
 | `PUBLIC_URL` | z. B. `https://schule.trimez.ch` (für die Rückleitung nach der Anmeldung) |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | App-Registrierung von RESCOOL in Microsoft Entra (mehrmandantenfähig); der Mandant jeder Schule steht in `schule.ms_tenant`. Umleitungsadressen (Plattform «Web»): `PUBLIC_URL/api/oidc/rueckruf` und `PUBLIC_URL/api/onenote/rueckruf`. Delegierte Berechtigungen: `openid`, `email`, `profile`, `offline_access`, `Notes.Read` (für den OneNote-Import). Die Informatik der Schule erteilt einmal die Administratorzustimmung. |
 | `EDUID_CLIENT_ID`, `EDUID_CLIENT_SECRET`, `EDUID_ISSUER` | Zugang von trimez bei SWITCH edu-ID |
+| `EDULOG_CLIENT_ID`, `EDULOG_CLIENT_SECRET` | Zugang bei Edulog (nach dem Teilnahmevertrag als Dienstleistungsanbieterin); Rückruf `PUBLIC_URL/api/oidc/rueckruf` |
+| `VAPID_PUBLIC`, `VAPID_PRIVATE`, `VAPID_KONTAKT` | Push-Benachrichtigungen. Einmal erzeugen mit `npx web-push generate-vapid-keys`, nie wechseln (sonst müssen alle Geräte neu einschalten). `VAPID_KONTAKT` z. B. `mailto:hallo@rescool.ch` |
 | `NODE_ENV=production` | Sichere Cookies, kein Entwicklungsschlüssel |
 
 ## Dateien (Material)
