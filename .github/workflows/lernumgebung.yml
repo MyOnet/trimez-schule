@@ -38,8 +38,9 @@ jobs:
           targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      # Tauri-CLI fest auf eine Version: 2.13.0 bricht beim Herunterladen der NSIS-Werkzeuge ab («hash mismatch»)
       - name: Symbole erzeugen
-        run: npx --yes @tauri-apps/cli@2 icon icons/icon_1024.png
+        run: npx --yes @tauri-apps/cli@2.12.6 icon icons/icon_1024.png
         working-directory: apps/lernumgebung/app
       - name: Signatur Windows vorbereiten
         if: matrix.os == 'windows-latest'
@@ -76,7 +77,7 @@ jobs:
           }
       - name: Bauen
         shell: bash
-        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.ziel }} $SIGNATUR_ARGS
+        run: npx --yes @tauri-apps/cli@2.12.6 build --target ${{ matrix.ziel }} $SIGNATUR_ARGS
         working-directory: apps/lernumgebung/app
         env:
           # Testserver, solange keine eigene Adresse als Variable LU_SERVER gesetzt ist (kein Geheimnis)
