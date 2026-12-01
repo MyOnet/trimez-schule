@@ -159,7 +159,12 @@ export default async function (app) {
   app.get("/api/lernumgebung/pflicht", geschuetzt(async (req, res, q) => {
     if (!req.ctx.rollen.has("schueler")) return { pflicht: false };
     const [v] = await q(`SELECT v.id, p.titel FROM versuch v JOIN pruefung p ON p.id = v.pruefung_id
-      WHERE v.schueler_id = $1 AND v.status = 'laeuft' AND p.status = 'laeuft' ORDER BY v.gestartet_am DESC LIMIT 1`, [req.ctx.personId]);
+      WHERE v.schueler_id = $1 AND ((v.status = 'laeuft' AND p.status = 'laeuft')
+        -- Zeit abgelaufen, während das Gerät offline war: gesperrt bleiben, bis die Antworten nachgeliefert sind (höchstens 20 Minuten)
+        OR (v.status = 'abgegeben' AND v.abgabe_art = 'zeit' AND p.dauer_min IS NOT NULL
+          AND greatest(coalesce(v.gesehen_am, 'epoch'), coalesce(v.letzte_aktivitaet, 'epoch')) < p.gestartet_am + make_interval(mins => p.dauer_min + v.zuschlag_min) - interval '10 seconds'
+          AND now() <= p.gestartet_am + make_interval(mins => p.dauer_min + v.zuschlag_min) + interval '20 minutes'))
+      ORDER BY v.gestartet_am DESC LIMIT 1`, [req.ctx.personId]);
     if (v) return { pflicht: true, grund: "pruefung", titel: v.titel, ziel: `/pruefung/${v.id}` };
     const [l] = await q(`SELECT l.id, f.name AS fach FROM lektion l JOIN unterricht u ON u.id = l.unterricht_id JOIN fach f ON f.id = u.fach_id
       LEFT JOIN lektion_teilnahme t ON t.lektion_id = l.id AND t.schueler_id = $2

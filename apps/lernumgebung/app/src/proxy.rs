@@ -1,5 +1,7 @@
 // Eigenes Protokoll «trimez»: Jede Anfrage des Fensters geht über diese Funktion an den Server.
 // API-Anfragen werden unterschrieben; Cookies bleiben in der App (das Fenster sieht sie nie).
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use lernumgebung_kern::{konfig::{konfig_wert, Konfig}, signatur::{signieren, Anfrage}};
 use tauri::{http, Manager};
@@ -10,6 +12,50 @@ const ZURUECK: &[&str] = &["content-type", "cache-control", "content-disposition
 
 fn fehler(status: u16, text: &str) -> http::Response<Vec<u8>> {
     http::Response::builder().status(status).header("content-type", "text/plain; charset=utf-8").body(text.as_bytes().to_vec()).unwrap()
+}
+
+// ---------- Ohne Netz ----------
+// Seiten und Dateien der Oberfläche (kein /api/) werden beim Laden gemerkt (Speicher und Datei). Fällt das Netz aus,
+// liefert die App sie aus diesem Vorrat: Eine Prüfung lässt sich so auch nach einem Neustart ohne Netz weiterschreiben
+// (die Seite selbst hält die Antworten und die zuletzt geladene Prüfung auf dem Gerät).
+type Eintrag = (String, Vec<u8>);
+fn vorrat() -> &'static Mutex<HashMap<String, Eintrag>> { static V: OnceLock<Mutex<HashMap<String, Eintrag>>> = OnceLock::new(); V.get_or_init(|| Mutex::new(HashMap::new())) }
+fn vorrat_ordner() -> Option<std::path::PathBuf> { dirs::data_local_dir().map(|d| d.join("trimez-lernumgebung").join("offline")) }
+/// Alle Seiten der Anwendung sind dieselbe HTML-Datei; Dateien unter /assets/ einzeln
+fn vorrat_schluessel(pfad: &str, html: bool) -> Option<String> {
+    let p = pfad.split('?').next().unwrap_or("");
+    if p.starts_with("/api/") { return None; }
+    if p.starts_with("/assets/") { return Some(p.trim_start_matches('/').replace('/', "_")); }
+    if html { return Some("seite.html".into()); }
+    None
+}
+fn vorrat_dateiname(k: &str) -> String { k.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' }).collect() }
+fn vorrat_merken(k: String, typ: &str, koerper: &[u8]) {
+    if koerper.is_empty() || koerper.len() > 8_000_000 { return; }
+    if let Some(o) = vorrat_ordner() {
+        let _ = std::fs::create_dir_all(&o);
+        let _ = std::fs::write(o.join(vorrat_dateiname(&k)), koerper);
+        let _ = std::fs::write(o.join(format!("{}.typ", vorrat_dateiname(&k))), typ.as_bytes());
+    }
+    vorrat().lock().unwrap().insert(k, (typ.to_string(), koerper.to_vec()));
+}
+fn vorrat_lesen(pfad: &str) -> Option<Eintrag> {
+    let k = vorrat_schluessel(pfad, true)?;
+    if let Some(e) = vorrat().lock().unwrap().get(&k) { return Some(e.clone()); }
+    let o = vorrat_ordner()?;
+    let koerper = std::fs::read(o.join(vorrat_dateiname(&k))).ok()?;
+    let typ = std::fs::read_to_string(o.join(format!("{}.typ", vorrat_dateiname(&k)))).unwrap_or_else(|_| "application/octet-stream".into());
+    Some((typ, koerper))
+}
+fn offline_antwort(pfad: &str) -> http::Response<Vec<u8>> {
+    if pfad.starts_with("/api/") {
+        return http::Response::builder().status(503).header("content-type", "application/json; charset=utf-8")
+            .body(br#"{"fehler":"Keine Verbindung zum Server.","offline":true}"#.to_vec()).unwrap();
+    }
+    match vorrat_lesen(pfad) {
+        Some((typ, koerper)) => http::Response::builder().status(200).header("content-type", typ).header("x-rescool-offline", "1").body(koerper).unwrap(),
+        None => fehler(503, "Keine Verbindung zum Server"),
+    }
 }
 
 pub async fn weiterleiten(app: &tauri::AppHandle, anfrage: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
@@ -38,7 +84,7 @@ pub async fn weiterleiten(app: &tauri::AppHandle, anfrage: http::Request<Vec<u8>
             if crate::ENTWICKLUNG && !pfad.starts_with("/api/") && methode == reqwest::Method::GET {
                 return einrichten_seite(&format!("Keine Verbindung zu {}.", server()));
             }
-            return fehler(502, "Keine Verbindung zum Server");
+            return offline_antwort(&pfad);
         }
     };
     let status = antwort.status().as_u16();
@@ -52,7 +98,11 @@ pub async fn weiterleiten(app: &tauri::AppHandle, anfrage: http::Request<Vec<u8>
             b = b.header("location", l);
         } else { b = b.header(k.as_str(), v.as_bytes()); }
     }
-    let koerper = antwort.bytes().await.map(|x| x.to_vec()).unwrap_or_default();
+    let typ = antwort.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let koerper = match antwort.bytes().await { Ok(x) => x.to_vec(), Err(_) => return offline_antwort(&pfad) };
+    if methode == reqwest::Method::GET && status == 200 {
+        if let Some(k) = vorrat_schluessel(&pfad, typ.starts_with("text/html")) { vorrat_merken(k, &typ, &koerper); }
+    }
     merken(&z, methode.as_str(), &pfad, status, &koerper);
     crate::tabs_pruefen(app);
     b.body(koerper).unwrap_or_else(|_| fehler(500, "Antwort ungültig"))

@@ -41,6 +41,15 @@ async function abgeben(q, v, art) {
   const [n] = await q("UPDATE versuch SET status = 'abgegeben', abgegeben_am = $1, abgabe_art = $2, abgabe_hash = $3 WHERE id = $4 AND status = 'laeuft' RETURNING *", [jetzt, art, h, v.id]);
   return n || v;
 }
+// Zeit abgelaufen, während das Gerät keine Verbindung hatte: Antworten, die vor dem Ende geschrieben wurden,
+// dürfen bis 20 Minuten danach noch nachgeliefert werden (nur wenn sich das Gerät vor dem Ende nicht mehr gemeldet hat).
+const NACHFRIST_MS = 20 * 60000;
+function nachlieferungErlaubt(p, v) {
+  if (v.status !== "abgegeben" || v.abgabe_art !== "zeit") return false;
+  const e = endetAm(p, v); if (!e) return false;
+  const zuletzt = Math.max(new Date(v.gesehen_am || 0).getTime(), new Date(v.letzte_aktivitaet || 0).getTime());
+  return Date.now() <= e.getTime() + NACHFRIST_MS && zuletzt < e.getTime() - 10000;
+}
 // Zeit abgelaufen? Dann automatisch abgeben
 async function zeitPruefen(q, p, v) {
   const e = endetAm(p, v);
@@ -132,7 +141,8 @@ export default async function (app) {
     const schueler = (await schuelerVon(q, p.unterricht_id)).map((s) => {
       const v = versuche.find((x) => x.schueler_id === s.id), w = v && warn.find((x) => x.versuch_id === v.id);
       return { ...s, versuch: v ? { id: v.id, status: v.status, modus: v.modus, plattform: v.plattform, app_version: v.app_version, gestartet_am: v.gestartet_am, abgegeben_am: v.abgegeben_am, abgabe_art: v.abgabe_art, zuschlag_min: v.zuschlag_min,
-        beantwortet: beantwortet(v), letzte_aktivitaet: v.letzte_aktivitaet, endet_am: endetAm(p, v), warnungen: w ? w.n : 0, warnung_art: w ? w.art : null, warnung_zuletzt: w ? w.zuletzt : null } : null };
+        beantwortet: beantwortet(v), letzte_aktivitaet: v.letzte_aktivitaet, endet_am: endetAm(p, v),
+        offline_seit: v.status === "laeuft" && v.gesehen_am && Date.now() - new Date(v.gesehen_am).getTime() > 30000 ? v.gesehen_am : null, warnungen: w ? w.n : 0, warnung_art: w ? w.art : null, warnung_zuletzt: w ? w.zuletzt : null } : null };
     });
     return { id: p.id, titel: p.titel, fach: p.fach, klasse: p.klasse, status: p.status, lernumgebung: p.einstellungen.modus === "lernumgebung", startcode: p.status === "laeuft" ? p.startcode : null,
       gestartet_am: p.gestartet_am, beendet_am: p.beendet_am, dauer_min: p.dauer_min, endet_am: endetAm(p, null), jetzt: new Date(), aufgaben, schueler };
@@ -230,7 +240,9 @@ export default async function (app) {
   app.get("/api/versuche/:id", geschuetzt(async (req, res, q) => {
     const { v, p } = await versuchFuerSchueler(q, req.ctx, req.params.id);
     const teile = await teileVon(q, p.id);
-    if (v.status === "abgegeben") return { status: "abgegeben", pruefung: metaFuerSchueler(p), quittung: quittung(v, teile.filter((t) => t.typ !== "abschnitt").length) };
+    // Gerät meldet sich (alle 10 s): Grundlage für «offline seit …» in der Aufsicht und für die Nachlieferung
+    if (v.status === "laeuft") await q("UPDATE versuch SET gesehen_am = now() WHERE id = $1", [v.id]);
+    if (v.status === "abgegeben") return { status: "abgegeben", nachlieferung: nachlieferungErlaubt(p, v), pruefung: metaFuerSchueler(p), quittung: quittung(v, teile.filter((t) => t.typ !== "abschnitt").length) };
     const gesperrt = await luSperre(q, req, res, p, v); if (gesperrt) return res;
     const k = luKonfig(p);
     return { status: v.status, pruefung: metaFuerSchueler(p), teile: teile.map((t) => fuerSchueler(t, v.id, { optionenMischen: !!p.einstellungen.mischen })),
@@ -238,6 +250,27 @@ export default async function (app) {
   }));
   app.post("/api/versuche/:id/antworten", geschuetzt(async (req, res, q) => {
     const { v, p } = await versuchFuerSchueler(q, req.ctx, req.params.id);
+    if (v.status !== "laeuft" && nachlieferungErlaubt(p, v)) {
+      // Nachlieferung nach einem Ausfall: nur Einträge mit Gerätezeit vor dem Ende (plus Kulanz)
+      const ende = endetAm(p, v).getTime() + KULANZ_MS;
+      const teile = await teileVon(q, p.id); const aufgaben = teile.filter((t) => t.typ !== "abschnitt");
+      const eintraege = (Array.isArray(req.body && req.body.eintraege) ? req.body.eintraege : []).slice(0, 200).sort((a, b) => a.seq - b.seq);
+      let seq = v.seq, n = 0; const antworten = { ...v.antworten };
+      for (const e of eintraege) {
+        const s = Number(e.seq); if (!Number.isInteger(s) || s <= seq) continue;
+        const t = aufgaben.find((x) => x.id === e.teil_id); if (!t) continue;
+        const zeit = e.zeit && !isNaN(new Date(e.zeit)) ? new Date(e.zeit) : null;
+        seq = s; if (!zeit || zeit.getTime() > ende) continue; // nach dem Ende geschrieben: zählt nicht
+        const json = JSON.stringify(e.wert ?? null); if (json.length > 60000) continue;
+        await q("INSERT INTO versuch_ereignis (versuch_id, seq, teil_id, wert, zeit_geraet) VALUES ($1,$2,$3,$4,$5)", [v.id, s, t.id, json, zeit.toISOString()]);
+        antworten[t.id] = e.wert ?? null; n++;
+      }
+      const h = abgabeHash({ ...v, antworten }, new Date(v.abgegeben_am).toISOString());
+      await q("UPDATE versuch SET antworten = $1, seq = $2, abgabe_hash = $3, gesehen_am = now() WHERE id = $4", [antworten, seq, h, v.id]);
+      if (n) await q("INSERT INTO versuch_warnung (versuch_id, art, detail) VALUES ($1,'offline',$2)", [v.id, `${n} Antworten nach einem Verbindungsausfall nachgeliefert`]);
+      await protokolliere(q, req, "versuch.nachgeliefert", "versuch", v.id, null, { antworten: n });
+      return { seq, nachgeliefert: n, gespeichert_am: new Date(), endet_am: endetAm(p, v), jetzt: new Date(), status: p.status };
+    }
     if (v.status !== "laeuft") return res.status(409).send({ fehler: v.abgabe_art === "zeit" ? "Die Zeit ist abgelaufen. Ihre Antworten wurden abgegeben." : "Die Prüfung wurde abgegeben.", abgegeben: true });
     const gesperrt = await luSperre(q, req, res, p, v); if (gesperrt) return res;
     // Die App muss die aktuelle Konfiguration durchsetzen (z. B. nachdem die Lehrperson eine Seite erlaubt hat)
@@ -254,7 +287,7 @@ export default async function (app) {
       await q("INSERT INTO versuch_ereignis (versuch_id, seq, teil_id, wert, zeit_geraet) VALUES ($1,$2,$3,$4,$5)", [v.id, s, t.id, json, zeit]);
       antworten[t.id] = e.wert ?? null; seq = s;
     }
-    await q("UPDATE versuch SET antworten = $1, seq = $2, letzte_aktivitaet = now(), geraet_id = coalesce(geraet_id, $4) WHERE id = $3", [antworten, seq, v.id, req.lu && req.lu.gueltig && v.modus === "gesperrt" ? req.lu.geraet : null]);
+    await q("UPDATE versuch SET antworten = $1, seq = $2, letzte_aktivitaet = now(), gesehen_am = now(), geraet_id = coalesce(geraet_id, $4) WHERE id = $3", [antworten, seq, v.id, req.lu && req.lu.gueltig && v.modus === "gesperrt" ? req.lu.geraet : null]);
     return { seq, gespeichert_am: new Date(), endet_am: endetAm(p, v), jetzt: new Date(), status: p.status };
   }));
   app.post("/api/versuche/:id/weiter", geschuetzt(async (req, res, q) => {

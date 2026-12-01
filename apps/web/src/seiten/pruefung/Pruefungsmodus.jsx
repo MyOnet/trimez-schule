@@ -10,14 +10,21 @@ import Taschenrechner from "./Taschenrechner.jsx";
 const LU = typeof window !== "undefined" ? window.trimezLernumgebung : undefined; // nur in der App vorhanden
 
 const ablage = { lesen: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } }, schreiben: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, weg: (k) => { try { localStorage.removeItem(k); } catch {} } };
+const istOffline = (e) => e && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);
+const uhr = (t) => new Date(t).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
 const istBeantwortet = (w) => w !== undefined && w !== null && w !== "" && !(Array.isArray(w) && !w.some((x) => x !== "" && x != null)) && !(typeof w === "object" && !Array.isArray(w) && !Object.values(w).some(Boolean));
 
 export default function Pruefungsmodus() {
   const { kurz, vid } = useParams(); const nav = useNavigate();
   const [d, setD] = useState(null); const [fehler, setFehler] = useState(null);
   const laden = useCallback(async () => {
-    try { setD(await api(`/api/versuche/${vid}`)); }
-    catch (e) { if (e.status === 401) nav(`/s/${kurz}/anmelden`); else setFehler(e); }
+    try { const n = await api(`/api/versuche/${vid}`); if (n.status !== "abgegeben") ablage.schreiben(`versuch:${vid}:blatt`, n); else ablage.weg(`versuch:${vid}:blatt`); setFehler(null); setD(n); }
+    catch (e) {
+      if (e.status === 401) nav(`/s/${kurz}/anmelden`);
+      // Ohne Netz: mit der zuletzt geladenen Prüfung weiterschreiben (Antworten bleiben auf dem Gerät)
+      else if (istOffline(e) && ablage.lesen(`versuch:${vid}:blatt`)) setD({ ...ablage.lesen(`versuch:${vid}:blatt`), offlineGeladen: true });
+      else setFehler(e);
+    }
   }, [vid, kurz, nav]);
   useEffect(() => { laden(); }, [laden]);
   if (fehler && fehler.feld === "lernumgebung") return <LernumgebungNoetig text={fehler.message} kurz={kurz} />;
@@ -33,7 +40,9 @@ function Schreiben({ d, vid, neuLaden }) {
   const [antworten, setAntworten] = useState(() => ({ ...d.antworten, ...(gemerkt && gemerkt.antworten) }));
   const warte = useRef((gemerkt && gemerkt.warte) || []);
   const seq = useRef(Math.max(d.seq, gemerkt ? gemerkt.seq : 0));
-  const [zustand, setZustand] = useState({ art: "ok", zeit: null }); // ok | sendet | offline
+  const [zustand, setZustand] = useState({ art: d.offlineGeladen ? "offline" : "ok", zeit: null }); // ok | sendet | offline
+  const offlineSeit = useRef(d.offlineGeladen ? Date.now() : null);
+  const [vorgemerkt, setVorgemerkt] = useState(() => !!ablage.lesen(`${SCHL}:abgabe`));
   const [endet, setEndet] = useState(d.endet_am ? new Date(d.endet_am).getTime() : null);
   const versatz = useRef(new Date(d.jetzt).getTime() - Date.now());
   const [jetzt, setJetzt] = useState(Date.now());
@@ -57,22 +66,44 @@ function Schreiben({ d, vid, neuLaden }) {
       if (r.endet_am) setEndet(new Date(r.endet_am).getTime());
       versatz.current = new Date(r.jetzt).getTime() - Date.now();
       setZustand({ art: warte.current.length ? "sendet" : "ok", zeit: new Date() });
+      wiederDa();
     } catch (e) {
       if (e.status === 409 && e.feld === "konfig") { neuLaden(); return; } // Einstellungen geändert: neu laden, Antworten bleiben in der Warteschlange
       if (e.status === 409) { ablage.weg(SCHL); neuLaden(); return; } // abgegeben (Zeit oder Lehrperson)
       if (e.status === 403 && e.feld === "lernumgebung") { neuLaden(); return; }
-      if (e.status === 0) setZustand((z) => ({ ...z, art: "offline" }));
+      if (istOffline(e)) { if (!offlineSeit.current) offlineSeit.current = Date.now(); setZustand((z) => ({ ...z, art: "offline" })); }
       else setZustand((z) => ({ ...z, art: "fehler", text: e.message }));
     }
   }, [vid, neuLaden]);
+  // Verbindung zurück: der Aufsicht melden, wie lange sie weg war
+  const wiederDa = () => {
+    if (!offlineSeit.current) return;
+    const von = offlineSeit.current, bis = Date.now(); offlineSeit.current = null;
+    const min = Math.max(1, Math.round((bis - von) / 60000));
+    api(`/api/versuche/${vid}/warnung`, { methode: "POST", daten: { art: "offline", detail: `Ohne Verbindung von ${uhr(von)} bis ${uhr(bis)} (etwa ${min} Min.)` } }).catch(() => {});
+  };
+  // Abgabe ohne Netz: vorgemerkt, wird gesendet, sobald die Verbindung zurück ist
+  useEffect(() => {
+    if (!vorgemerkt) return;
+    let aus = false;
+    const versuchen = async () => {
+      await senden();
+      if (aus || warte.current.length) return;
+      try { await api(`/api/versuche/${vid}/abgeben`, { methode: "POST" }); ablage.weg(`${SCHL}:abgabe`); ablage.weg(SCHL); wiederDa(); neuLaden(); }
+      catch (e) { if (e.status === 409) { ablage.weg(`${SCHL}:abgabe`); neuLaden(); } }
+    };
+    versuchen(); const t = setInterval(versuchen, 3000);
+    return () => { aus = true; clearInterval(t); };
+  }, [vorgemerkt, senden]);
   useEffect(() => { merken(); }, [antworten]);
   useEffect(() => { const t = setInterval(senden, 2500); return () => clearInterval(t); }, [senden]);
   useEffect(() => { const t = setInterval(() => setJetzt(Date.now()), 1000); return () => clearInterval(t); }, []);
   // Zeit und Status regelmässig abgleichen (Zuschlag, Ende durch die Lehrperson)
   useEffect(() => {
     const t = setInterval(async () => {
-      try { const n = await api(`/api/versuche/${vid}`); if (n.status === "abgegeben") { ablage.weg(SCHL); neuLaden(); } else { setEndet(n.endet_am ? new Date(n.endet_am).getTime() : null); versatz.current = new Date(n.jetzt).getTime() - Date.now(); } } catch {}
-    }, 20000);
+      try { const n = await api(`/api/versuche/${vid}`); wiederDa(); if (n.status === "abgegeben") { if (!warte.current.length) { ablage.weg(SCHL); neuLaden(); } else senden(); } else { setEndet(n.endet_am ? new Date(n.endet_am).getTime() : null); versatz.current = new Date(n.jetzt).getTime() - Date.now(); } }
+      catch (e) { if (istOffline(e)) { if (!offlineSeit.current) offlineSeit.current = Date.now(); setZustand((z) => ({ ...z, art: "offline" })); } }
+    }, 10000);
     return () => clearInterval(t);
   }, [vid]);
   // Fenster verlassen wird gemeldet (höchstens alle 5 Sekunden)
@@ -82,7 +113,7 @@ function Schreiben({ d, vid, neuLaden }) {
     const sicht = () => { if (document.visibilityState === "hidden") melden("fokus"); };
     // Wechsel ins eingebettete Notizbuch ist kein Verlassen
     const blur = () => setTimeout(() => { const a = document.activeElement; if (a && a.tagName === "IFRAME" && a.closest(".pm-notizbuch")) return; melden("fokus"); }, 0);
-    const online = () => { api(`/api/versuche/${vid}/warnung`, { methode: "POST", daten: { art: "offline", detail: "Verbindung war unterbrochen" } }).catch(() => {}); senden(); };
+    const online = () => { senden(); };
     const weg = (e) => { if (warte.current.length) { e.preventDefault(); e.returnValue = ""; } };
     document.addEventListener("visibilitychange", sicht); window.addEventListener("blur", blur); window.addEventListener("online", online); window.addEventListener("beforeunload", weg);
     return () => { document.removeEventListener("visibilitychange", sicht); window.removeEventListener("blur", blur); window.removeEventListener("online", online); window.removeEventListener("beforeunload", weg); };
@@ -144,20 +175,22 @@ function Schreiben({ d, vid, neuLaden }) {
           </div>}
         </main>
       </div>
-      <AbgabeDialog offen={abgeben} zu={() => setAbgeben(false)} aufgaben={aufgaben} antworten={antworten} vid={vid} senden={senden} warte={warte} fertig={() => { ablage.weg(SCHL); neuLaden(); }} />
+      <AbgabeDialog offen={abgeben} zu={() => setAbgeben(false)} aufgaben={aufgaben} antworten={antworten} vid={vid} senden={senden} warte={warte} fertig={() => { ablage.weg(SCHL); neuLaden(); }}
+        vormerken={() => { ablage.schreiben(`${SCHL}:abgabe`, { zeit: Date.now() }); setAbgeben(false); setVorgemerkt(true); }} />
+      {vorgemerkt && <div className="pm-vorgemerkt" role="status"><div><b>Abgabe vorgemerkt</b><p>Gerade gibt es keine Verbindung. Ihre Antworten sind auf diesem Gerät gesichert und die Abgabe wird gesendet, sobald das Netz zurück ist. Bitte lassen Sie den Computer offen und an.</p></div></div>}
     </div>);
 }
 
-function AbgabeDialog({ offen, zu, aufgaben, antworten, vid, senden, warte, fertig }) {
+function AbgabeDialog({ offen, zu, aufgaben, antworten, vid, senden, warte, fertig, vormerken }) {
   const [laeuft, setLaeuft] = useState(false); const [fehler, setFehler] = useState("");
   const offenListe = aufgaben.map((t, k) => (istBeantwortet(antworten[t.id]) ? null : k + 1)).filter(Boolean);
   const los = async () => {
     setLaeuft(true); setFehler("");
     try {
       await senden();
-      if (warte.current.length) throw new Error("Es sind noch nicht alle Antworten gespeichert. Bitte die Verbindung prüfen und nochmals versuchen.");
+      if (warte.current.length) { setLaeuft(false); vormerken(); return; } // ohne Netz: Abgabe vormerken
       await api(`/api/versuche/${vid}/abgeben`, { methode: "POST" }); fertig();
-    } catch (e) { setFehler(e.message); setLaeuft(false); }
+    } catch (e) { if (istOffline(e)) { setLaeuft(false); vormerken(); return; } setFehler(e.message); setLaeuft(false); }
   };
   return <Dialog offen={offen} titel="Prüfung abgeben?" onZu={zu}>
     <div className="stapel" style={{ gap: 14 }}>

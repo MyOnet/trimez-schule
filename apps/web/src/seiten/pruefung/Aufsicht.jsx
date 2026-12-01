@@ -65,6 +65,7 @@ export default function Aufsicht() {
             <tr key={s.id} className={v ? v.status : "fehlt"}>
               <th scope="row"><b>{s.nachname}</b> {s.vorname}</th>
               <td>{!v ? <span className="status fehlt">nicht begonnen</span> : v.status === "laeuft" ? <span className="status laeuft">schreibt</span> : <span className="status bereit">abgegeben{v.abgabe_art === "zeit" ? " (Zeit)" : v.abgabe_art === "lehrperson" ? " (eingezogen)" : ""}</span>}
+                {v && v.offline_seit && <span className="chip rot" style={{ marginLeft: 6 }} title="Das Gerät meldet sich nicht. Die Antworten bleiben auf dem Gerät gesichert und kommen nach, sobald das Netz zurück ist.">offline seit {new Date(v.offline_seit).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })}</span>}
                 {v && v.zuschlag_min > 0 && <span className="chip" style={{ marginLeft: 6 }}>+{v.zuschlag_min} min</span>}
                 {v && <span className={"chip" + (v.modus === "gesperrt" ? " gruen" : "")} style={{ marginLeft: 6 }} title={v.app_version ? `Lernumgebung ${v.app_version}` : "normaler Browser"}>{v.modus === "gesperrt" ? (v.plattform === "macos" ? "Mac, gesperrt" : "Windows, gesperrt") : "Browser"}</span>}</td>
               <td>{v && <span className="oeffnungen" style={{ justifyItems: "start" }}><span>{v.beantwortet} von {d.aufgaben}</span><span className="balken"><i style={{ width: `${(100 * v.beantwortet) / d.aufgaben}%` }} /></span></span>}</td>
