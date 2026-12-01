@@ -123,7 +123,7 @@ function Planung() {
           const ls = d.lektionen.filter((l) => l.datum === t);
           const offen = ls.filter((l) => l.stand === "offen").length;
           return <section key={t} className="core-karte">
-            <div className="core-vtag"><h2>{tagLang(t)}</h2>{offen > 0 && <button className="knopf klein-knopf leise-knopf" onClick={() => restAusfall(t)}>Übrige {offen} ausfallen lassen</button>}</div>
+            <div className="core-vtag"><h2>{tagLang(t)}</h2>{offen > 0 && <button className="knopf klein-knopf leise-knopf" onClick={() => restAusfall(t)}>{offen === 1 ? "Ausfallen lassen" : `Alle ${offen} ausfallen lassen`}</button>}</div>
             <ul className="core-liste">{ls.map((l, i) => <Lektion key={i} l={l} onWaehlen={setWahl} />)}</ul>
           </section>;
         })}

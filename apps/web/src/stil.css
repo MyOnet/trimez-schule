@@ -915,7 +915,8 @@ body.lu-mit-tabs .datei-ansicht { top: 46px; }
 .sp-inhalt { display: grid; gap: 6px; position: relative; align-content: start; }
 .sp-thema { font: 700 1.05rem var(--titel); border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 8px; }
 .sp-ziele, .sp-notiz { border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 8px; resize: vertical; font: inherit; line-height: 1.45; }
-.sp-notiz { font-size: .88rem; color: var(--text2); background: color-mix(in srgb, var(--gelb, #FFDB3D) 14%, transparent); }
+.sp-ziele { min-height: 58px; }
+.sp-notiz { min-height: 36px; font-size: .88rem; color: var(--text2); background: color-mix(in srgb, var(--gelb, #FFDB3D) 14%, transparent); }
 .sp-thema:hover, .sp-ziele:hover, .sp-notiz:hover { border-color: var(--linie); }
 .sp-thema:focus, .sp-ziele:focus, .sp-notiz:focus { border-color: var(--linie2); background: var(--flaeche2); outline: none; }
 .sp-stand { position: absolute; right: 6px; top: -14px; font-size: .75rem; }
