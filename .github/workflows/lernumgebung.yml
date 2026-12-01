@@ -2,7 +2,10 @@
 # Geheimnisse (in GitHub unter Settings → Secrets eintragen, nie im Quelltext):
 #   LU_SERVER (Variable, optional)  Adresse des Servers; ohne Angabe https://test.rescool.ch
 #   LU_SCHLUESSEL        Schlüssel dieser Version (base64url, 32 Byte); derselbe Wert gehört in LERNUMGEBUNG_SCHLUESSEL des Servers
-#   Code-Signatur für Windows folgt (ohne Signatur warnt Windows SmartScreen beim ersten Start)
+#   Code-Signatur Windows (ohne Signatur warnt SmartScreen beim ersten Start), eine der zwei Varianten, Anleitung: docs/anleitung-code-signatur.md
+#     a) Azure Artifact Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET (Secrets)
+#        und als Variablen AZURE_SIGN_ENDPOINT (z. B. https://weu.codesigning.azure.net), AZURE_SIGN_ACCOUNT, AZURE_SIGN_PROFILE
+#     b) Zertifikat als PFX: WINDOWS_CERT_PFX (base64), WINDOWS_CERT_PASSWORD
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID   Signatur und Beglaubigung macOS
 name: Lernumgebung
 on:
@@ -38,13 +41,50 @@ jobs:
       - name: Symbole erzeugen
         run: npx --yes @tauri-apps/cli@2 icon icons/icon_1024.png
         working-directory: apps/lernumgebung/app
+      - name: Signatur Windows vorbereiten
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        working-directory: apps/lernumgebung/app
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $w = $null
+          if ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGN_ACCOUNT) {
+            cargo install trusted-signing-cli --locked
+            $cmd = "trusted-signing-cli -e $($env:AZURE_SIGN_ENDPOINT) -a $($env:AZURE_SIGN_ACCOUNT) -c $($env:AZURE_SIGN_PROFILE) -d RESCOOL %1"
+            $w = @{ signCommand = $cmd }
+            Write-Host "Signatur: Azure Artifact Signing"
+          } elseif ($env:WINDOWS_CERT_PFX) {
+            $pfad = Join-Path $env:RUNNER_TEMP "zert.pfx"
+            [IO.File]::WriteAllBytes($pfad, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
+            $pw = ConvertTo-SecureString $env:WINDOWS_CERT_PASSWORD -AsPlainText -Force
+            $z = Import-PfxCertificate -FilePath $pfad -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+            Remove-Item $pfad
+            $w = @{ certificateThumbprint = $z.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" }
+            Write-Host "Signatur: Zertifikat $($z.Subject)"
+          } else {
+            Write-Host "::warning::Keine Code-Signatur eingerichtet. Windows zeigt beim ersten Start eine SmartScreen-Warnung."
+          }
+          if ($w) {
+            @{ bundle = @{ windows = $w } } | ConvertTo-Json -Depth 5 | Set-Content signatur.json -Encoding utf8
+            "SIGNATUR_ARGS=--config signatur.json" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
       - name: Bauen
-        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.ziel }}
+        shell: bash
+        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.ziel }} $SIGNATUR_ARGS
         working-directory: apps/lernumgebung/app
         env:
           # Testserver, solange keine eigene Adresse als Variable LU_SERVER gesetzt ist (kein Geheimnis)
           LU_SERVER: ${{ vars.LU_SERVER || 'https://test.rescool.ch' }}
           LU_SCHLUESSEL: ${{ secrets.LU_SCHLUESSEL }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
