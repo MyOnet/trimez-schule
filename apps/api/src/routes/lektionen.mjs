@@ -6,7 +6,7 @@
 import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
-import { darf } from "@schule/shared";
+import { darf, pruefe, LEKTIONEN_STANDARD, wochentag, abWoche } from "@schule/shared";
 import { konfigWert } from "../lernumgebung.mjs";
 import { schuelerVon } from "./durchfuehrung.mjs";
 import { seitenLesen } from "./pruefungen.mjs";
@@ -14,6 +14,33 @@ import { seitenLesen } from "./pruefungen.mjs";
 const id = (x) => (/^[0-9a-f-]{36}$/.test(String(x || "")) ? x : fehler(400, "Ungültige Kennung."));
 // Vergessene Lektionen enden von selbst nach 6 Stunden
 const LAUFEND = "l.beendet_am IS NULL AND l.gestartet_am > now() - interval '6 hours'";
+
+// Uhr (für Tests austauschbar)
+let uhr = () => new Date();
+export const uhrSetzen = (f) => { uhr = f || (() => new Date()); };
+
+/**
+ * Lektionen im Stundenplan, die jetzt laufen (für die gegebenen Unterrichte): ohne Ferien und Ausfälle, und ohne Unterricht,
+ * für den die Lehrperson heute selbst eine Lektion gestartet hat (dann gilt deren Einstellung).
+ */
+export async function stundenplanJetzt(q, unterricht) {
+  if (!unterricht.length) return [];
+  const t = uhr();
+  const d = t.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
+  const hm = t.toLocaleTimeString("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", hour12: false });
+  const [s] = await q("SELECT einstellungen FROM schule WHERE id = aktuelle_schule()");
+  const zeiten = Array.isArray(s?.einstellungen?.lektionen) && s.einstellungen.lektionen.length ? s.einstellungen.lektionen : LEKTIONEN_STANDARD;
+  const z = zeiten.find((x) => x.von <= hm && hm < x.bis);
+  if (!z) return [];
+  const [ferien] = await q(`SELECT 1 FROM termin WHERE art = 'ferien' AND fuer = 'schule' AND (von AT TIME ZONE 'Europe/Zurich')::date <= $1 AND (bis AT TIME ZONE 'Europe/Zurich')::date >= $1`, [d]);
+  if (ferien) return [];
+  return q(`SELECT s.unterricht_id, f.name AS fach, $5::text AS bis, s.lektion FROM stundenplan s JOIN unterricht u ON u.id = s.unterricht_id JOIN fach f ON f.id = u.fach_id
+    WHERE s.unterricht_id = ANY($1) AND s.wochentag = $2 AND s.lektion = $3 AND s.woche IN ('alle', $4)
+      AND (s.gueltig_von IS NULL OR s.gueltig_von <= $6) AND (s.gueltig_bis IS NULL OR s.gueltig_bis >= $6)
+      AND NOT EXISTS (SELECT 1 FROM stundenplan_aenderung a WHERE a.unterricht_id = s.unterricht_id AND a.datum = $6 AND a.lektion = s.lektion AND a.art = 'ausfall')
+      AND NOT EXISTS (SELECT 1 FROM lektion l WHERE l.unterricht_id = s.unterricht_id AND (l.gestartet_am AT TIME ZONE 'Europe/Zurich')::date = $6)`,
+    [[...unterricht], wochentag(d), z.nr, abWoche(d), z.bis, d]);
+}
 const ONLINE_S = 20; // so lange gilt jemand nach dem letzten Puls als dabei
 const APP_WARNUNGEN = ["prozess", "vm", "debugger", "aufnahme", "bildschirm", "sperre", "fremder_code"];
 
@@ -158,6 +185,12 @@ export default async function (app) {
   // laufende Prüfung (nicht abgegeben) oder laufende Lektion, die die Lernumgebung verlangt (ausser die Lehrperson hat entlassen).
   app.get("/api/lernumgebung/pflicht", geschuetzt(async (req, res, q) => {
     if (!req.ctx.rollen.has("schueler")) return { pflicht: false };
+    // Lebenszeichen der App: gesperrt (signierte Anfrage aus der gesperrten Lernumgebung) oder normal
+    const gesperrt = !!(req.lu && req.lu.gueltig && req.lu.gesperrt);
+    await q(`INSERT INTO lu_stand (person_id, zuletzt, gesperrt, gesperrt_seit, plattform) VALUES ($1, now(), $2, CASE WHEN $2 THEN now() END, $3)
+      ON CONFLICT (person_id) DO UPDATE SET zuletzt = now(), gesperrt = EXCLUDED.gesperrt, plattform = EXCLUDED.plattform,
+        gesperrt_seit = CASE WHEN EXCLUDED.gesperrt THEN coalesce(lu_stand.gesperrt_seit, now()) END`,
+      [req.ctx.personId, gesperrt, String((req.lu && req.lu.plattform) || (req.query.app ? "app" : "")).slice(0, 20)]);
     const [v] = await q(`SELECT v.id, p.titel FROM versuch v JOIN pruefung p ON p.id = v.pruefung_id
       WHERE v.schueler_id = $1 AND ((v.status = 'laeuft' AND p.status = 'laeuft')
         -- Zeit abgelaufen, während das Gerät offline war: gesperrt bleiben, bis die Antworten nachgeliefert sind (höchstens 20 Minuten)
@@ -175,7 +208,46 @@ export default async function (app) {
       LEFT JOIN lektion_teilnahme t ON t.lektion_id = l.id AND t.schueler_id = $2
       WHERE l.unterricht_id = ANY($1) AND l.lernumgebung AND ${LAUFEND} AND t.entlassen_am IS NULL ORDER BY l.gestartet_am DESC LIMIT 1`, [[...req.ctx.unterricht], req.ctx.personId]);
     if (l) return { pflicht: true, grund: "lektion", titel: l.fach, ziel: `/lektion/${l.id}` };
+    // Sperre nach Stundenplan (Einstellung der Schule)
+    const [sch] = await q("SELECT stundenplan_sperre FROM schule WHERE id = aktuelle_schule()");
+    if (sch && sch.stundenplan_sperre) {
+      const [j] = await stundenplanJetzt(q, [...req.ctx.unterricht]);
+      if (j) return { pflicht: true, grund: "stundenplan", titel: j.fach, ziel: "/", bis: j.bis, schluessel: `${j.unterricht_id}:${j.lektion}:${new Date().toISOString().slice(0, 10)}` };
+    }
     return { pflicht: false };
+  }));
+
+  // Für Lehrpersonen: Sperre nach Stundenplan, wer ist jetzt gesperrt, wer nicht, wer hat keine Verbindung (RESCOOL beendet?)
+  app.get("/api/stundenplan-sperre/jetzt", geschuetzt(async (req, res, q) => {
+    const [sch] = await q("SELECT stundenplan_sperre FROM schule WHERE id = aktuelle_schule()");
+    if (!sch || !sch.stundenplan_sperre || !req.ctx.rollen.has("lehrperson")) return { an: !!(sch && sch.stundenplan_sperre), lektionen: [] };
+    const meine = (await q("SELECT unterricht_id FROM unterricht_lp WHERE person_id = $1", [req.ctx.personId])).map((r) => r.unterricht_id);
+    const jetzt = await stundenplanJetzt(q, meine);
+    const aus = [];
+    for (const j of jetzt) {
+      const [u] = await q("SELECT k.name AS klasse FROM unterricht u JOIN klasse k ON k.id = u.klasse_id WHERE u.id = $1", [j.unterricht_id]);
+      const sch2 = await schuelerVon(q, j.unterricht_id);
+      const st = await q("SELECT person_id, zuletzt, gesperrt, extract(epoch FROM now() - zuletzt)::int AS alter_s FROM lu_stand WHERE person_id = ANY($1)", [sch2.map((x) => x.id)]);
+      const m = new Map(st.map((x) => [x.person_id, x]));
+      aus.push({ unterricht_id: j.unterricht_id, fach: j.fach, klasse: u && u.klasse, lektion: j.lektion, bis: j.bis,
+        schueler: sch2.map((x) => { const t = m.get(x.id);
+          const stand = !t || t.alter_s > 30 ? "keine_verbindung" : t.gesperrt ? "gesperrt" : "nicht_gesperrt";
+          return { id: x.id, vorname: x.vorname, nachname: x.nachname, stand, zuletzt: t ? t.zuletzt : null }; }) });
+    }
+    return { an: true, lektionen: aus };
+  }));
+
+  app.get("/api/verwaltung/lernumgebung", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const [s] = await q("SELECT stundenplan_sperre FROM schule WHERE id = aktuelle_schule()");
+    return { stundenplan_sperre: s.stundenplan_sperre };
+  }));
+  app.put("/api/verwaltung/lernumgebung", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const an = !!(req.body && req.body.stundenplan_sperre);
+    await q("UPDATE schule SET stundenplan_sperre = $1 WHERE id = aktuelle_schule()", [an]);
+    await protokolliere(q, req, "schule.stundenplan_sperre", "schule", null, null, { an });
+    return { stundenplan_sperre: an };
   }));
 
   app.get("/api/meine-lektionen", geschuetzt(async (req, res, q) => {

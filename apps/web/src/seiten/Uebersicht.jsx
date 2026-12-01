@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useIch } from "../App.jsx";
@@ -22,6 +22,7 @@ export default function Uebersicht() {
           <div className="kopf"><div><p className="pfad" style={{ textTransform: "none" }}>{datumLang()}{d.schuljahr ? `, Schuljahr ${d.schuljahr.bezeichnung}` : ""}</p><h1>{gruss}, {ich.person.vorname}.</h1></div></div>
 
           {!d.schuljahr && ich.rechte["schuljahr.verwalten"] && <div className="hinweis" style={{ marginBottom: 24 }}>Legen Sie zuerst ein Schuljahr an und markieren Sie es als aktiv. <Link to={`/s/${kurz}/schuljahre`}>Zu den Schuljahren</Link></div>}
+          {lehrt.length > 0 && <SperreJetzt />}
           {schueler && <MeineLektionen kurz={kurz} />}
           {schueler && <MeinePruefungen kurz={kurz} />}
           {d.materialNeu > 0 && <div className="hinweis" style={{ marginBottom: 24 }}><span><b>{d.materialNeu === 1 ? "Neues Material" : `${d.materialNeu} neue Materialien`}</b> von Ihren Lehrpersonen. <Link to={`/s/${kurz}/material`}>Zum Material</Link></span></div>}
@@ -81,6 +82,32 @@ export default function Uebersicht() {
 
 // Laufende Prüfung: Code eingeben. Zurückgegebene Prüfungen: Ergebnis ansehen.
 // Laufende Lektion: direkt hinein
+// Lehrperson: Sperre nach Stundenplan. Wer ist in der laufenden Lektion gesperrt, wer nicht, wer hat RESCOOL nicht offen?
+function SperreJetzt() {
+  const [d, setD] = useState(null);
+  useEffect(() => {
+    let aus = false;
+    const laden = () => api("/api/stundenplan-sperre/jetzt").then((x) => { if (!aus) setD(x); }).catch(() => {});
+    laden(); const t = setInterval(laden, 10000);
+    return () => { aus = true; clearInterval(t); };
+  }, []);
+  if (!d || !d.lektionen.length) return null;
+  const TEXT = { gesperrt: "gesperrt", nicht_gesperrt: "nicht gesperrt", keine_verbindung: "RESCOOL nicht offen" };
+  return d.lektionen.map((l) => {
+    const zahl = (st) => l.schueler.filter((x) => x.stand === st).length;
+    const auffaellig = l.schueler.filter((x) => x.stand !== "gesperrt");
+    return <section key={l.unterricht_id} className="sperre-jetzt" aria-label={`Sperre ${l.fach} ${l.klasse}`}>
+      <div className="sperre-jetzt-kopf"><b>{l.fach} {l.klasse}, {l.lektion}. Lektion</b><span className="leise">gesperrt bis {l.bis}</span>
+        <span className="chip gruen">{zahl("gesperrt")} gesperrt</span>
+        {zahl("nicht_gesperrt") > 0 && <span className="chip gelb">{zahl("nicht_gesperrt")} nicht gesperrt</span>}
+        {zahl("keine_verbindung") > 0 && <span className="chip rot">{zahl("keine_verbindung")} ohne RESCOOL</span>}</div>
+      {auffaellig.length > 0 && <ul className="sperre-jetzt-liste">{auffaellig.map((x) => <li key={x.id} className={"st-" + x.stand}>
+        {x.vorname} {x.nachname}<span>{TEXT[x.stand]}{x.stand === "keine_verbindung" && x.zuletzt ? `, zuletzt ${new Date(x.zuletzt).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+      </li>)}</ul>}
+    </section>;
+  });
+}
+
 function MeineLektionen({ kurz }) {
   const z = useLaden("/api/meine-lektionen");
   if (!z.daten || !z.daten.laufend.length) return null;

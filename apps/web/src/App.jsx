@@ -148,7 +148,7 @@ function LektionImHintergrund({ oeffnen }) {
   const [l, setL] = useState(null);
   useEffect(() => {
     if (!lu && !onyx) return;
-    let aus = false, letzte = null, uebergeben = null;
+    let aus = false, letzte = null, uebergeben = null, sperreUebergeben = null;
     const pruefen = async () => {
       try {
         const d = await api("/api/meine-lektionen");
@@ -170,6 +170,12 @@ function LektionImHintergrund({ oeffnen }) {
             const p = await api("/api/lernumgebung/pflicht").catch(() => null);
             if (p && p.pflicht) { uebergeben = jetzt.id; onyx.pruefung().catch(() => {}); }
           }
+        }
+        // Sperre nach Stundenplan (wenn die Schule sie eingeschaltet hat): während der Lektion in den gesperrten Modus wechseln.
+        // Der Abruf ist zugleich das Lebenszeichen für die Lehrperson («RESCOOL offen, aber nicht gesperrt»).
+        if (onyx && !(x && !x.beendet)) {
+          const p = await api("/api/lernumgebung/pflicht?app=1").catch(() => null);
+          if (p && p.pflicht && p.grund === "stundenplan" && sperreUebergeben !== p.schluessel) { sperreUebergeben = p.schluessel; onyx.pruefung().catch(() => {}); }
         }
         letzte = jetzt ? jetzt.id : null;
       } catch { /* nächster Versuch in ein paar Sekunden */ }

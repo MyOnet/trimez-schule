@@ -23,9 +23,35 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Argument für den gesperrten Modus (Prüfung, Lektion mit Sperre)
 pub const GESPERRT: &str = "--gesperrt";
 
+/// Kiosk («--kiosk», auf Geräten der Schule als Shell des Schülerkontos eingerichtet, siehe deploy/kiosk):
+/// RESCOOL ist der ganze Computer. Vollbild ohne Rahmen, kein Schliessen, kein Infobereich, kein Beenden.
+pub const KIOSK: &str = "--kiosk";
+pub fn kiosk() -> bool { std::env::args().any(|a| a == KIOSK) }
+
 /// Den normalen Modus (Onyx) wieder öffnen, nach dem Ende des gesperrten Modus
 pub fn normal_starten() {
-    if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).spawn(); }
+    if let Ok(exe) = std::env::current_exe() {
+        let mut c = std::process::Command::new(exe);
+        if kiosk() { c.arg(KIOSK); }
+        let _ = c.spawn();
+    }
+}
+
+/// Läuft der gesperrte Modus schon (Prüfung, Lektion)? Dann nicht ein zweites Mal starten.
+#[cfg(windows)]
+pub fn gesperrt_laeuft() -> bool {
+    use windows::core::w;
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\rescool-gesperrt")).is_ok() }
+}
+#[cfg(not(windows))]
+pub fn gesperrt_laeuft() -> bool { false }
+/// Im gesperrten Modus: Kennzeichen für gesperrt_laeuft() setzen (bleibt bis zum Ende des Prozesses)
+#[cfg(windows)]
+fn gesperrt_kennzeichnen() {
+    use windows::core::w;
+    use windows::Win32::System::Threading::CreateMutexW;
+    unsafe { if let Ok(m) = CreateMutexW(None, false, w!("Local\\rescool-gesperrt")) { std::mem::forget(m); } }
 }
 
 /// Windows: RESCOOL startet mit der Anmeldung im Hintergrund (Eintrag unter «Autostart» des Benutzers, ohne Administratorrechte)
@@ -35,29 +61,38 @@ pub fn autostart_eintragen() {
         use std::os::windows::process::CommandExt;
         if ENTWICKLUNG { return; }
         let Ok(exe) = std::env::current_exe() else { return };
+        if kiosk() { return; } // im Kiosk startet Windows RESCOOL als Shell und startet es neu, wenn es endet
         let wert = format!("\"{}\" {}", exe.display(), browser::HINTERGRUND);
         let _ = std::process::Command::new("reg")
             .args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "RESCOOL", "/t", "REG_SZ", "/d", &wert, "/f"])
             .creation_flags(0x0800_0000) // ohne Konsolenfenster
             .status();
+        // Wache: Wird RESCOOL beendet (z. B. über den Task-Manager), startet Windows es innert einer Minute wieder im Hintergrund.
+        // Aufgabe in der Aufgabenplanung des Benutzers, ohne Administratorrechte. Läuft RESCOOL schon, endet der neue Start sofort.
+        let _ = std::process::Command::new("schtasks")
+            .args(["/Create", "/F", "/TN", "RESCOOL Wache", "/SC", "MINUTE", "/MO", "1", "/TR", &wert])
+            .creation_flags(0x0800_0000)
+            .status();
     }
 }
 
-/// Windows: nur ein RESCOOL im normalen Modus. Ein zweiter Start holt das laufende Fenster nach vorn und endet.
+/// Windows: nur ein RESCOOL im normalen Modus. Ein zweiter Start holt das laufende Fenster nach vorn (ausser im Hintergrund,
+/// z. B. durch die Wache jede Minute) und endet.
 #[cfg(windows)]
-pub fn zweite_instanz() -> bool {
+pub fn zweite_instanz(zeigen: bool) -> bool {
     use windows::core::w;
     use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::{CreateMutexW, OpenEventW, SetEvent, EVENT_MODIFY_STATE};
     unsafe {
         let _m = CreateMutexW(None, false, w!("Local\\rescool-normal"));
         if GetLastError() != ERROR_ALREADY_EXISTS { std::mem::forget(_m); return false; }
+        if !zeigen { return true; }
         if let Ok(e) = OpenEventW(EVENT_MODIFY_STATE, false, w!("Local\\rescool-zeigen")) { let _ = SetEvent(e); }
         true
     }
 }
 #[cfg(not(windows))]
-pub fn zweite_instanz() -> bool { false }
+pub fn zweite_instanz(_zeigen: bool) -> bool { false }
 
 /// Wartet auf das Zeichen einer zweiten Instanz und holt dann das Fenster nach vorn
 pub fn einzelinstanz_wache(app: tauri::AppHandle) {
@@ -350,11 +385,13 @@ fn main() {
     if sperre::desktop::aufseher().is_none() { onenote::beim_start(); }
     // Normaler Modus (Onyx): ohne «--gesperrt» und nicht als App auf dem eigenen Desktop
     if !std::env::args().any(|a| a == GESPERRT) && !hat_aufseher() {
-        if zweite_instanz() { return; }
+        if zweite_instanz(!std::env::args().any(|a| a == browser::HINTERGRUND)) { return; }
         browser::starten(tauri::generate_context!()); return;
     }
     // Windows: zuerst auf einen eigenen Desktop wechseln (diese Instanz bleibt als unsichtbarer Aufseher zurück).
     // Endet der gesperrte Modus, schaltet der Aufseher zurück und öffnet wieder den normalen Modus.
+    #[cfg(windows)]
+    gesperrt_kennzeichnen();
     #[cfg(windows)]
     if let Some(code) = sperre::desktop::als_aufseher_starten() { normal_starten(); std::process::exit(code); }
     let schluessel = schluessel();

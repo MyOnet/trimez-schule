@@ -283,9 +283,14 @@ async fn onyx_modus(app: tauri::AppHandle, art: String, fach: String, seiten: Ve
 /// Nach der Prüfung öffnet sich wieder der normale Modus (main.rs).
 #[tauri::command]
 async fn onyx_pruefung(app: tauri::AppHandle) -> Result<(), String> {
+    if crate::gesperrt_laeuft() { return Ok(()); }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::process::Command::new(exe).arg(crate::GESPERRT).spawn().map_err(|e| format!("Der Prüfungsmodus liess sich nicht starten: {e}"))?;
-    app.exit(0);
+    let mut c = std::process::Command::new(exe);
+    c.arg(crate::GESPERRT);
+    if crate::kiosk() { c.arg(crate::KIOSK); }
+    c.spawn().map_err(|e| format!("Der Prüfungsmodus liess sich nicht starten: {e}"))?;
+    // Im Kiosk bleibt der normale Modus darunter offen (er ist die Shell); sonst schliesst er sich
+    if !crate::kiosk() { app.exit(0); }
     Ok(())
 }
 
@@ -299,23 +304,23 @@ pub fn starten(ctx: tauri::Context<tauri::Wry>) {
             h.add_capability(CapabilityBuilder::new("rescool").remote(format!("{}/*", srv())).webview(START)
                 .permission("allow-onyx-modus").permission("allow-onyx-pruefung").permission("allow-onyx-browser"))?;
             let hintergrund = std::env::args().any(|a| a == HINTERGRUND);
-            let fenster = tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL").inner_size(1280.0, 820.0).min_inner_size(720.0, 480.0).maximized(true).visible(!hintergrund).build()?;
-            // Symbol im Infobereich: RESCOOL läuft weiter, auch wenn das Fenster zu ist
-            let oeffnen = MenuItem::with_id(app, "oeffnen", "RESCOOL öffnen", true, None::<&str>)?;
-            let beenden = MenuItem::with_id(app, "beenden", "Beenden", true, None::<&str>)?;
-            let menue = Menu::with_items(app, &[&oeffnen, &beenden])?;
-            let mut symbol = TrayIconBuilder::with_id("rescool").tooltip("RESCOOL").menu(&menue).show_menu_on_left_click(false)
-                .on_menu_event(|app, e| match e.id().as_ref() {
-                    "oeffnen" => hervorholen(app),
-                    "beenden" => {
-                        if matches!(modus(app), Modus::Lektion { .. }) { hervorholen(app); hinweis(app, "Während der Lektion läuft RESCOOL weiter."); }
-                        else { app.exit(0); }
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(|t, e| { if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { hervorholen(t.app_handle()); } });
-            if let Some(i) = app.default_window_icon() { symbol = symbol.icon(i.clone()); }
-            symbol.build(app)?;
+            let kiosk = crate::kiosk();
+            let fenster = if kiosk {
+                tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL").fullscreen(true).decorations(false).resizable(false).skip_taskbar(true).build()?
+            } else {
+                tauri::window::WindowBuilder::new(app, "onyx").title("RESCOOL").inner_size(1280.0, 820.0).min_inner_size(720.0, 480.0).maximized(true).visible(!hintergrund).build()?
+            };
+            // Symbol im Infobereich: RESCOOL läuft weiter, auch wenn das Fenster zu ist. Kein «Beenden»: Wer RESCOOL trotzdem
+            // beendet (Task-Manager), dem startet es die Wache innert einer Minute wieder. Im Kiosk gibt es keinen Infobereich.
+            if !kiosk {
+                let oeffnen = MenuItem::with_id(app, "oeffnen", "RESCOOL öffnen", true, None::<&str>)?;
+                let menue = Menu::with_items(app, &[&oeffnen])?;
+                let mut symbol = TrayIconBuilder::with_id("rescool").tooltip("RESCOOL").menu(&menue).show_menu_on_left_click(false)
+                    .on_menu_event(|app, e| if e.id().as_ref() == "oeffnen" { hervorholen(app) })
+                    .on_tray_icon_event(|t, e| { if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { hervorholen(t.app_handle()); } });
+                if let Some(i) = app.default_window_icon() { symbol = symbol.icon(i.clone()); }
+                symbol.build(app)?;
+            }
             crate::autostart_eintragen();
             crate::einzelinstanz_wache(h.clone());
             let g = fenster.inner_size()?.to_logical::<f64>(fenster.scale_factor()?);
@@ -335,11 +340,16 @@ pub fn starten(ctx: tauri::Context<tauri::Wry>) {
             if let WindowEvent::CloseRequested { api, .. } = ereignis {
                 if fenster.label() == "onyx" {
                     api.prevent_close();
+                    if crate::kiosk() { return; } // im Kiosk gibt es nichts hinter RESCOOL
                     if matches!(modus(fenster.app_handle()), Modus::Lektion { .. }) { hinweis(fenster.app_handle(), "Während der Lektion bleibt RESCOOL offen."); }
                     else { let _ = fenster.hide(); }
                 }
             }
         })
-        .run(ctx)
-        .expect("RESCOOL konnte nicht starten");
+        .build(ctx)
+        .expect("RESCOOL konnte nicht starten")
+        .run(|_app, ereignis| {
+            // Kiosk: nie von selbst beenden (z. B. wenn das letzte Fenster weg ist)
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = ereignis { if crate::kiosk() && code.is_none() { api.prevent_exit(); } }
+        });
 }

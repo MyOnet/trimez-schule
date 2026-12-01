@@ -942,3 +942,12 @@ a.sp-ding:hover { background: var(--flaeche3); }
   .sp-woche { break-inside: avoid; box-shadow: none; border-color: #bbb; }
   .sp-thema, .sp-ziele { border: 0; padding: 0; resize: none; }
 }
+
+/* Lehrperson: Sperre nach Stundenplan, jetzt */
+.sperre-jetzt { margin-bottom: 20px; padding: 14px 18px; border-radius: 16px; background: var(--flaeche); border: 1px solid var(--linie); display: grid; gap: 10px; }
+.sperre-jetzt-kopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sperre-jetzt-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sperre-jetzt-liste li { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: .88rem; font-weight: 600; background: var(--flaeche2); }
+.sperre-jetzt-liste li span { font-weight: 500; color: var(--text2); font-size: .8rem; }
+.sperre-jetzt-liste li.st-keine_verbindung { box-shadow: inset 0 0 0 1.5px var(--rot); }
+.sperre-jetzt-liste li.st-nicht_gesperrt { box-shadow: inset 0 0 0 1.5px #C98A00; }
