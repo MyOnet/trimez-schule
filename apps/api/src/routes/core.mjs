@@ -24,7 +24,7 @@ function jetztLektion(lektionen) {
 }
 
 /** Stundenplan-Einträge, die an diesem Tag gelten (ohne Änderungen) */
-const EINTRAG = `SELECT s.id, s.unterricht_id, s.wochentag, s.lektion, coalesce(s.raum, '') AS raum, s.woche, f.name AS fach, f.kuerzel, f.farbe,
+export const EINTRAG = `SELECT s.id, s.unterricht_id, s.wochentag, s.lektion, coalesce(s.raum, '') AS raum, s.woche, f.name AS fach, f.kuerzel, f.farbe,
     k.id AS klasse_id, k.name AS klasse, u.gruppe,
     coalesce((SELECT string_agg(p.kuerzel, ', ' ORDER BY p.kuerzel) FROM unterricht_lp ul JOIN person p ON p.id = ul.person_id WHERE ul.unterricht_id = u.id), '') AS lp,
     coalesce((SELECT array_agg(ul.person_id) FROM unterricht_lp ul WHERE ul.unterricht_id = u.id), '{}') AS lp_ids

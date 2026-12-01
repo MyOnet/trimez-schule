@@ -8,6 +8,7 @@ import { APPS } from "../../desktop/apps.js";
 import Anmeldung from "./Anmeldung.jsx";
 import Export from "./Export.jsx";
 import Datenschutz from "./Datenschutz.jsx";
+import Vertretungen from "./Vertretungen.jsx";
 import "./core.css";
 
 const TAGE = ["", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -15,7 +16,7 @@ const TAGE_KURZ = ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const RAUM_ART = { zimmer: "Schulzimmer", labor: "Labor", informatik: "Informatik", turnhalle: "Turnhalle", aula: "Aula", musik: "Musik", gestalten: "Gestalten", andere: "Anderer Raum" };
 const AENDERUNG = { ausfall: "fällt aus", raum: "Raumwechsel", vertretung: "Vertretung", zusatz: "Zusatzlektion" };
 const KONFLIKT = { raum: "Raum doppelt belegt", lehrperson: "Lehrperson doppelt eingeteilt", klasse: "Klasse doppelt eingeteilt" };
-const BEREICHE = [["", "Heute"], ["stundenplan", "Stundenplan"], ["raeume", "Räume"], ["personal", "Personal"], ["absenzen", "Absenzen"], ["verwaltung", "Verwaltung"]];
+const BEREICHE = [["", "Heute"], ["stundenplan", "Stundenplan"], ["raeume", "Räume"], ["personal", "Personal"], ["vertretungen", "Vertretungen"], ["absenzen", "Absenzen"], ["verwaltung", "Verwaltung"]];
 const plusTag = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const heuteISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
 
@@ -37,6 +38,7 @@ export default function Core() {
     {bereich === "stundenplan" && <Stundenplan />}
     {bereich === "raeume" && <Raeume />}
     {bereich === "personal" && <Personal />}
+    {bereich === "vertretungen" && heute.daten && <Vertretungen darf={heute.daten.darf} />}
     {bereich === "absenzen" && <Absenzen kurz={kurz} />}
     {bereich === "verwaltung" && <Verwaltung zustand={heute} kurz={kurz} />}
   </div>;

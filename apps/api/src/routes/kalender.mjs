@@ -123,6 +123,26 @@ function ical(eintraege, name) {
   return z.join("\r\n") + "\r\n";
 }
 
+/** Ausfall, Raumwechsel, Vertretung oder Zusatzlektion speichern und Betroffene benachrichtigen (auch von CORE › Vertretungen genutzt) */
+export async function aenderungSpeichern(q, req, b) {
+  const u = await unterrichtLaden(q, b.unterricht_id);
+  // Ausfall und Raum darf auch die Lehrperson im eigenen Unterricht melden; Vertretungen organisiert die Schulleitung
+  if (!darf(req.ctx, "stundenplan.aendern") && !(["ausfall", "raum"].includes(b.art) && darf(req.ctx, "auftrag.verwalten", { unterrichtId: u.id }))) fehler(403, "Dafür fehlt Ihnen die Berechtigung.");
+  if (!AENDERUNG[b.art]) fehler(400, "Bitte die Art der Änderung wählen.", "art");
+  const d = datum(b.datum), l = Number(b.lektion);
+  if (!(l >= 1 && l <= 16)) fehler(400, "Bitte die Lektion wählen.", "lektion");
+  const vertretung = b.art === "vertretung" ? id(b.vertretung_id) : null;
+  if (b.art === "raum" && !text(b.raum, 30)) fehler(400, "Bitte den neuen Raum angeben.", "raum");
+  const [a] = await q(`INSERT INTO stundenplan_aenderung (datum, unterricht_id, lektion, art, raum, vertretung_id, text, erstellt_von) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    ON CONFLICT (datum, unterricht_id, lektion) DO UPDATE SET art = EXCLUDED.art, raum = EXCLUDED.raum, vertretung_id = EXCLUDED.vertretung_id, text = EXCLUDED.text, erstellt_von = EXCLUDED.erstellt_von RETURNING *`,
+    [d, u.id, l, b.art, text(b.raum, 30) || null, vertretung, text(b.text, 300), req.ctx.personId]);
+  const wann = `${new Date(d + "T12:00:00Z").toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" })}, ${l}. Lektion`;
+  const ziel = [...(await schuelerVon(q, u)).map((s) => s.id), ...(await lehrpersonenVon(q, u.id)).map((p) => p.id), vertretung].filter((x) => x && x !== req.ctx.personId);
+  await mitteilen(q, ziel, { art: "stundenplan", titel: `${u.fach} ${u.klasse}: ${AENDERUNG[b.art]}${b.art === "raum" ? ` (${text(b.raum, 30)})` : ""}`, text: `${wann}${a.text ? ". " + a.text : ""}`, link: "/kalender", schluessel: `aenderung:${a.id}:${b.art}:${a.raum || ""}:${vertretung || ""}` });
+  await protokolliere(q, req, "stundenplan.geaendert", "stundenplan_aenderung", a.id, null, { art: b.art, datum: d, lektion: l });
+  return a;
+}
+
 export default async function (app) {
   /* ---------- Persönlicher Kalender ---------- */
   app.get("/api/kalender", geschuetzt(async (req, res, q) => {
@@ -200,25 +220,7 @@ export default async function (app) {
   }));
 
   /* ---------- Änderungen (Ausfall, Raum, Vertretung, Zusatz) ---------- */
-  app.post("/api/stundenplan/aenderungen", geschuetzt(async (req, res, q) => {
-    const b = req.body || {};
-    const u = await unterrichtLaden(q, b.unterricht_id);
-    // Ausfall und Raum darf auch die Lehrperson im eigenen Unterricht melden; Vertretungen organisiert die Schulleitung
-    if (!darf(req.ctx, "stundenplan.aendern") && !(["ausfall", "raum"].includes(b.art) && darf(req.ctx, "auftrag.verwalten", { unterrichtId: u.id }))) fehler(403, "Dafür fehlt Ihnen die Berechtigung.");
-    if (!AENDERUNG[b.art]) fehler(400, "Bitte die Art der Änderung wählen.", "art");
-    const d = datum(b.datum), l = Number(b.lektion);
-    if (!(l >= 1 && l <= 16)) fehler(400, "Bitte die Lektion wählen.", "lektion");
-    const vertretung = b.art === "vertretung" ? id(b.vertretung_id) : null;
-    if (b.art === "raum" && !text(b.raum, 30)) fehler(400, "Bitte den neuen Raum angeben.", "raum");
-    const [a] = await q(`INSERT INTO stundenplan_aenderung (datum, unterricht_id, lektion, art, raum, vertretung_id, text, erstellt_von) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-      ON CONFLICT (datum, unterricht_id, lektion) DO UPDATE SET art = EXCLUDED.art, raum = EXCLUDED.raum, vertretung_id = EXCLUDED.vertretung_id, text = EXCLUDED.text, erstellt_von = EXCLUDED.erstellt_von RETURNING *`,
-      [d, u.id, l, b.art, text(b.raum, 30) || null, vertretung, text(b.text, 300), req.ctx.personId]);
-    const wann = `${new Date(d + "T12:00:00Z").toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" })}, ${l}. Lektion`;
-    const ziel = [...(await schuelerVon(q, u)).map((s) => s.id), ...(await lehrpersonenVon(q, u.id)).map((p) => p.id), vertretung].filter((x) => x && x !== req.ctx.personId);
-    await mitteilen(q, ziel, { art: "stundenplan", titel: `${u.fach} ${u.klasse}: ${AENDERUNG[b.art]}${b.art === "raum" ? ` (${text(b.raum, 30)})` : ""}`, text: `${wann}${a.text ? ". " + a.text : ""}`, link: "/kalender", schluessel: `aenderung:${a.id}:${b.art}:${a.raum || ""}:${vertretung || ""}` });
-    await protokolliere(q, req, "stundenplan.geaendert", "stundenplan_aenderung", a.id, null, { art: b.art, datum: d, lektion: l });
-    return a;
-  }));
+  app.post("/api/stundenplan/aenderungen", geschuetzt(async (req, res, q) => aenderungSpeichern(q, req, req.body || {})));
   app.delete("/api/stundenplan/aenderungen/:id", geschuetzt(async (req, res, q) => {
     const [a] = await q("SELECT * FROM stundenplan_aenderung WHERE id = $1", [id(req.params.id)]);
     if (!a) fehler(404, "Änderung nicht gefunden.");
