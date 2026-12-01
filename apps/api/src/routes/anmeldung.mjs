@@ -1,4 +1,4 @@
-// Anmeldung: eigenes Konto (Passwort + Zwei-Faktor), Microsoft 365 und edu-ID (OpenID Connect)
+// Anmeldung: eigenes Konto (Passwort + Zwei-Faktor), Microsoft 365, edu-ID und Edulog (OpenID Connect)
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import { authenticator } from "otplib";
 import QRCode from "qrcode";
@@ -8,7 +8,7 @@ import { verschluesseln, entschluesseln, hash, zufall } from "../krypto.mjs";
 import { fehler, gueltig } from "../fehler.mjs";
 import { neueSitzung, sitzungLesen, geschuetzt, COOKIE, zweiterFaktorPflicht } from "../sitzung.mjs";
 import { protokolliere } from "../protokoll.mjs";
-import { Passwort, TEXTE } from "@schule/shared";
+import { Passwort, TEXTE, pruefe } from "@schule/shared";
 
 const T = TEXTE.anmelden;
 authenticator.options = { window: 1 };
@@ -28,7 +28,7 @@ const DUMMY = await argonHash("dummy-passwort-zum-vergleichen", ARGON);
 export default async function (app) {
   app.get("/api/schule/:kurz", async (req) => {
     const s = await schuleNach(req.params.kurz);
-    return { kurzname: s.kurzname, name: s.name, wege: { ms: s.ms && !!process.env.MS_CLIENT_ID, eduid: s.eduid && !!process.env.EDUID_CLIENT_ID, lokal: s.lokal } };
+    return { kurzname: s.kurzname, name: s.name, wege: { ms: s.ms && !!process.env.MS_CLIENT_ID, eduid: s.eduid && !!process.env.EDUID_CLIENT_ID, edulog: s.edulog && !!process.env.EDULOG_CLIENT_ID, lokal: s.lokal } };
   });
 
   // ---------- Eigenes Konto ----------
@@ -37,7 +37,7 @@ export default async function (app) {
   const proKonto = { max: Number(process.env.ANMELDE_LIMIT) || 10, timeWindow: "1 minute", hook: "preHandler", keyGenerator: (req) => `${req.ip}|${String((req.body && req.body.email) || "").trim().toLowerCase().slice(0, 200)}` };
   app.post("/api/s/:kurz/anmelden", { config: { rateLimit: proKonto } }, async (req, res) => {
     const s = await schuleNach(req.params.kurz);
-    if (!s.lokal) fehler(403, "Diese Schule erlaubt nur die Anmeldung über Microsoft 365 oder edu-ID.");
+    if (!s.lokal) fehler(403, "Diese Schule erlaubt nur die Anmeldung mit dem Schulkonto (Microsoft 365, edu-ID oder Edulog).");
     const email = String(req.body && req.body.email || "").trim().toLowerCase().slice(0, 200);
     const pw = String(req.body && req.body.passwort || "").slice(0, 200);
     // Fehlversuche werden gespeichert (Transaktion wird bestätigt), der Fehler erst danach geworfen
@@ -132,18 +132,21 @@ export default async function (app) {
     return { ok: true };
   }, { konto: true }));
 
-  // ---------- Microsoft 365 und edu-ID (OpenID Connect) ----------
-  // Microsoft: pro Schule ihr Mandant (ms_tenant). edu-ID: ein gemeinsamer Zugang von trimez bei SWITCH.
+  // ---------- Microsoft 365, edu-ID und Edulog (OpenID Connect) ----------
+  // Microsoft: pro Schule ihr Mandant (ms_tenant). edu-ID: ein gemeinsamer Zugang bei SWITCH.
+  // Edulog: ein gemeinsamer Zugang bei der Föderation (go.edulog.ch); Personen werden über die E-Mail zugeordnet.
   const clients = new Map();
   async function client(anbieter, tenant) {
     const key = anbieter + ":" + (tenant || "");
     if (clients.has(key)) return clients.get(key);
     const issuer = anbieter === "ms"
       ? await Issuer.discover(`https://login.microsoftonline.com/${encodeURIComponent(tenant)}/v2.0`)
+      : anbieter === "edulog" ? await Issuer.discover(process.env.EDULOG_ISSUER || "https://go.edulog.ch/auth/realms/edulog")
       : await Issuer.discover(process.env.EDUID_ISSUER || "https://login.eduid.ch/");
+    const V = { ms: "MS", eduid: "EDUID", edulog: "EDULOG" }[anbieter];
     const c = new issuer.Client({
-      client_id: anbieter === "ms" ? process.env.MS_CLIENT_ID : process.env.EDUID_CLIENT_ID,
-      client_secret: anbieter === "ms" ? process.env.MS_CLIENT_SECRET : process.env.EDUID_CLIENT_SECRET,
+      client_id: process.env[`${V}_CLIENT_ID`],
+      client_secret: process.env[`${V}_CLIENT_SECRET`],
       redirect_uris: [`${PUBLIC()}/api/oidc/rueckruf`], response_types: ["code"],
     });
     clients.set(key, c);
@@ -152,11 +155,12 @@ export default async function (app) {
 
   app.get("/api/s/:kurz/oidc/:anbieter", async (req, res) => {
     const anbieter = req.params.anbieter;
-    if (!["ms", "eduid"].includes(anbieter)) fehler(404, "Unbekannter Anmeldeweg.");
+    if (!["ms", "eduid", "edulog"].includes(anbieter)) fehler(404, "Unbekannter Anmeldeweg.");
     const s = await schuleNach(req.params.kurz);
     const tenant = anbieter === "ms" ? (await mitSchule(s.id, (q) => q("SELECT ms_tenant FROM schule")))[0].ms_tenant : null;
     if (anbieter === "ms" && !tenant) fehler(400, "Microsoft 365 ist für diese Schule noch nicht verbunden.");
     if (anbieter === "eduid" && !s.eduid) fehler(400, "edu-ID ist für diese Schule ausgeschaltet.");
+    if (anbieter === "edulog" && !s.edulog) fehler(400, "Edulog ist für diese Schule ausgeschaltet.");
     const c = await client(anbieter, tenant);
     const st = { kurz: s.kurzname, anbieter, state: zufall(16), nonce: zufall(16), verifier: generators.codeVerifier() };
     res.setCookie("tzo", Buffer.from(JSON.stringify(st)).toString("base64url"), { path: "/api/oidc", httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, signed: true });
@@ -176,7 +180,7 @@ export default async function (app) {
     // Microsoft: Mandant muss stimmen (sonst könnte sich jedes Microsoft-Konto anmelden)
     if (st.anbieter === "ms" && claims.tid !== tenant) fehler(403, "Dieses Microsoft-Konto gehört nicht zu Ihrer Schule.");
     const subjekt = st.anbieter === "ms" ? claims.oid : claims.sub;
-    const email = String(claims.email || claims.preferred_username || "").toLowerCase();
+    const email = String(claims.email || claims.mail || claims.preferred_username || "").toLowerCase();
     await mitSchule(s.id, async (q) => {
       let [k] = await q("SELECT k.person_id FROM konto k JOIN person p ON p.id = k.person_id WHERE k.art = $1 AND k.subjekt = $2 AND p.status = 'aktiv'", [st.anbieter, subjekt]);
       if (!k && email) {
@@ -190,4 +194,55 @@ export default async function (app) {
     });
     return res.redirect(`/s/${s.kurzname}/`);
   });
+
+  // ---------- Anmeldewege der Schule einrichten (Administration) ----------
+  const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const stand = async (q) => {
+    const [s] = await q("SELECT ms_tenant, ms_domain, eduid_an, edulog_an, lokale_konten_an FROM schule");
+    const rueckruf = `${PUBLIC()}/api/oidc/rueckruf`;
+    return { ...s, rueckruf,
+      server: { ms: !!process.env.MS_CLIENT_ID, eduid: !!process.env.EDUID_CLIENT_ID, edulog: !!process.env.EDULOG_CLIENT_ID },
+      zustimmung: s.ms_tenant && process.env.MS_CLIENT_ID ? `https://login.microsoftonline.com/${s.ms_tenant}/adminconsent?client_id=${encodeURIComponent(process.env.MS_CLIENT_ID)}&redirect_uri=${encodeURIComponent(rueckruf)}` : null };
+  };
+  app.get("/api/verwaltung/anmeldung", geschuetzt(async (req, res, q) => { pruefe(req.ctx, "schule.einstellungen"); return stand(q); }));
+  // Microsoft 365 verbinden: Domäne der Schule (z. B. ksseeufer.ch) oder direkt die Mandanten-ID
+  app.post("/api/verwaltung/anmeldung/microsoft", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const eingabe = String((req.body && req.body.domain) || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^.*@/, "");
+    if (!eingabe || !/^[a-z0-9.-]{3,100}$/.test(eingabe)) fehler(400, "Bitte die Domäne der Schule angeben, z. B. ksseeufer.ch.", "domain");
+    let tenant = GUID.test(eingabe) ? eingabe : null;
+    if (!tenant) {
+      // Microsoft verrät für jede Domäne den zuständigen Mandanten (öffentlich, ohne Anmeldung)
+      const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(eingabe)}/v2.0/.well-known/openid-configuration`).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      const m = j && /login\.microsoftonline\.com\/([0-9a-f-]{36})\//i.exec(j.issuer || "");
+      if (!m) fehler(400, "Zu dieser Domäne gibt es keinen Microsoft-365-Mandanten. Stimmt die Schreibweise?", "domain");
+      tenant = m[1].toLowerCase();
+    }
+    await q("UPDATE schule SET ms_tenant = $1, ms_domain = $2, geaendert_am = now()", [tenant, GUID.test(eingabe) ? null : eingabe]);
+    await protokolliere(q, req, "anmeldung.microsoft_verbunden", "schule", null, null, { tenant });
+    return stand(q);
+  }));
+  app.delete("/api/verwaltung/anmeldung/microsoft", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const [s] = await q("SELECT eduid_an, edulog_an, lokale_konten_an FROM schule");
+    if (!s.lokale_konten_an && !(s.eduid_an && process.env.EDUID_CLIENT_ID) && !(s.edulog_an && process.env.EDULOG_CLIENT_ID)) fehler(409, "Dann könnte sich niemand mehr anmelden. Schalten Sie zuerst einen anderen Weg ein.");
+    await q("UPDATE schule SET ms_tenant = NULL, ms_domain = NULL, geaendert_am = now()");
+    await protokolliere(q, req, "anmeldung.microsoft_getrennt", "schule", null);
+    return stand(q);
+  }));
+  app.patch("/api/verwaltung/anmeldung", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const [alt] = await q("SELECT ms_tenant, eduid_an, edulog_an, lokale_konten_an FROM schule");
+    const b = req.body || {};
+    const neu = { eduid_an: b.eduid_an ?? alt.eduid_an, edulog_an: b.edulog_an ?? alt.edulog_an, lokale_konten_an: b.lokale_konten_an ?? alt.lokale_konten_an };
+    for (const k of Object.keys(neu)) neu[k] = !!neu[k];
+    const geht = neu.lokale_konten_an || (alt.ms_tenant && process.env.MS_CLIENT_ID) || (neu.eduid_an && process.env.EDUID_CLIENT_ID) || (neu.edulog_an && process.env.EDULOG_CLIENT_ID);
+    if (!geht) fehler(409, "Dann könnte sich niemand mehr anmelden. Mindestens ein Weg muss eingerichtet bleiben.");
+    // Wer selbst mit Passwort angemeldet ist, sperrt sich nicht aus Versehen aus
+    if (!neu.lokale_konten_an && req.sitzung && req.sitzung.via === "lokal" && !b.bestaetigt) fehler(409, "Sie sind selbst mit Passwort angemeldet. Melden Sie sich zuerst einmal mit dem Schulkonto an und schalten Sie dann die Passwörter aus.");
+    await q("UPDATE schule SET eduid_an = $1, edulog_an = $2, lokale_konten_an = $3, geaendert_am = now()", [neu.eduid_an, neu.edulog_an, neu.lokale_konten_an]);
+    await protokolliere(q, req, "anmeldung.wege_geaendert", "schule", null, { eduid: alt.eduid_an, edulog: alt.edulog_an, lokal: alt.lokale_konten_an }, { eduid: neu.eduid_an, edulog: neu.edulog_an, lokal: neu.lokale_konten_an });
+    return stand(q);
+  }));
 }

@@ -3,7 +3,7 @@ export default {
   produkt: "RESCOOL",
   rollen: { admin: "Administration", schulleitung: "Schulleitung", lehrperson: "Lehrperson", schueler: "Schüler/in", eltern: "Eltern" },
   anmelden: {
-    titel: "Anmelden", ms: "Mit Microsoft 365 anmelden", eduid: "Mit edu-ID anmelden", oder: "oder mit eigenem Konto",
+    titel: "Anmelden", ms: "Mit Microsoft 365 anmelden", eduid: "Mit edu-ID anmelden", edulog: "Mit Edulog anmelden", oder: "oder mit eigenem Konto",
     email: "E-Mail", passwort: "Passwort", knopf: "Anmelden", code: "Code aus der Authenticator-App", codeKnopf: "Bestätigen",
     falsch: "E-Mail oder Passwort stimmt nicht.", gesperrt: "Zu viele Versuche. Bitte in 15 Minuten nochmals.",
     codeFalsch: "Der Code stimmt nicht. Bitte den aktuellen Code eingeben.", schuleUnbekannt: "Diese Schule gibt es bei RESCOOL nicht.",

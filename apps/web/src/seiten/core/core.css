@@ -169,3 +169,11 @@
   .core-paar { grid-template-columns: 1fr 1fr 1fr; }
   .core-raeume { grid-template-columns: 150px repeat(var(--n), 56px); }
 }
+
+/* Anmeldung einrichten */
+.core-anmeldung { gap: 14px; }
+.core-weg { display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px; background: var(--flaeche2); border: 1px solid var(--linie); }
+.core-weg p { margin: 0; font-size: .92rem; }
+.core-weg-kopf { display: flex; align-items: center; gap: 10px; }
+.core-weg-kopf b { font: 700 1rem var(--titel); }
+.core-weg code, .core-tipp code { font-size: .82rem; background: var(--flaeche3); padding: 1px 6px; border-radius: 6px; word-break: break-all; }

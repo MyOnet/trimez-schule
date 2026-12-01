@@ -34,12 +34,13 @@ export default function Anmelden() {
         <div><h1 style={{ fontSize: "1.6rem" }}>{T.titel}</h1>{schule && <p className="leise" style={{ marginTop: 6 }}>{schule.name.replace(/ \(Testschule\)$/, "")}</p>}</div>
         {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
         {schule && schritt === "passwort" && <>
-          {(schule.wege.ms || schule.wege.eduid) && <div className="stapel" style={{ gap: 10 }}>
-            {schule.wege.ms && <a className="knopf breit" href={`/api/s/${kurz}/oidc/ms`}>{T.ms}</a>}
-            {schule.wege.eduid && <a className="knopf breit" href={`/api/s/${kurz}/oidc/eduid`}>{T.eduid}</a>}
+          {(schule.wege.ms || schule.wege.eduid || schule.wege.edulog) && <div className="stapel" style={{ gap: 10 }}>
+            {schule.wege.ms && <a className="knopf breit anmelde-weg" href={`/api/s/${kurz}/oidc/ms`}><svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><path fill="#F25022" d="M1 1h9v9H1z"/><path fill="#7FBA00" d="M11 1h9v9h-9z"/><path fill="#00A4EF" d="M1 11h9v9H1z"/><path fill="#FFB900" d="M11 11h9v9h-9z"/></svg>{T.ms}</a>}
+            {schule.wege.edulog && <a className="knopf breit anmelde-weg" href={`/api/s/${kurz}/oidc/edulog`}>{T.edulog}</a>}
+            {schule.wege.eduid && <a className="knopf breit anmelde-weg" href={`/api/s/${kurz}/oidc/eduid`}>{T.eduid}</a>}
           </div>}
           {schule.wege.lokal && <>
-            {(schule.wege.ms || schule.wege.eduid) && <div className="trenner">{T.oder}</div>}
+            {(schule.wege.ms || schule.wege.eduid || schule.wege.edulog) && <div className="trenner">{T.oder}</div>}
             <form className="formular" onSubmit={senden}>
               <label className="feld">{T.email}<input type="email" autoComplete="username" value={f.email} onChange={set("email")} required autoFocus /></label>
               <label className="feld">{T.passwort}<input type="password" autoComplete="current-password" value={f.passwort} onChange={set("passwort")} required /></label>

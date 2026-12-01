@@ -14,7 +14,7 @@ export default function Konto() {
     try { await api("/api/konto/passwort", { methode: "POST", daten: { alt: f.alt, neu: f.neu } }); setF({ alt: "", neu: "", neu2: "" }); meld("Passwort geändert. Andere Geräte wurden abgemeldet."); } catch (x) { setFehler(x.message); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const wie = { lokal: "eigenes Konto (Passwort)", ms: "Microsoft 365", eduid: "edu-ID" }[ich.via];
+  const wie = { lokal: "eigenes Konto (Passwort)", ms: "Microsoft 365", eduid: "edu-ID", edulog: "Edulog" }[ich.via];
   return (
     <div className="stapel" style={{ maxWidth: 640, gap: 20 }}>
       <div className="kopf"><div><h1>Mein Konto</h1><p>{ich.person.vorname} {ich.person.nachname}, {ich.rollen.map((r) => TEXTE.rollen[r]).join(", ")}</p></div></div>

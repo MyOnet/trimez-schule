@@ -837,3 +837,5 @@ body.lu-mit-tabs .datei-ansicht { top: 46px; }
 .lk-kachel.verlassen { border-color: var(--rot); background: var(--rot-hell); }
 .lk-kachel.verlassen::before { background: var(--rot); } .lk-kachel.verlassen .lk-wie { color: var(--rot); font-weight: 800; }
 .lk-kachel .lk-entlassen { margin-top: 6px; justify-self: start; }
+
+.anmelde-weg { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
