@@ -19,8 +19,11 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LU_SERVER");
     println!("cargo:rerun-if-env-changed=LU_SCHLUESSEL");
     // Entwicklungsschlüssel, solange keiner übergeben wird (passt nur zu Servern ohne NODE_ENV=production)
-    let roh = std::env::var("LU_SCHLUESSEL").unwrap_or_else(|_| "8Lso78ecnU7n-OLvG-Sz1509JK1H3y8Ev_EIvEr7WqE".into());
+    // Leer zählt wie «nicht gesetzt»: GitHub Actions setzt ein fehlendes Secret als leere Zeichenkette
+    let roh = std::env::var("LU_SCHLUESSEL").ok().filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "8Lso78ecnU7n-OLvG-Sz1509JK1H3y8Ev_EIvEr7WqE".into());
     let schluessel = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(roh.trim()).expect("LU_SCHLUESSEL muss base64url sein");
+    assert!(schluessel.len() >= 16, "LU_SCHLUESSEL ist zu kurz (mindestens 16 Byte, empfohlen 32)");
     let maske = zufall(schluessel.len());
     let verdeckt: Vec<u8> = schluessel.iter().zip(&maske).map(|(a, b)| a ^ b).collect();
     let aus = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("schluessel.rs");
