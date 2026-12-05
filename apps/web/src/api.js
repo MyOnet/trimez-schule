@@ -1,9 +1,10 @@
 // Aufrufe an den Server. Schreibende Aufrufe senden «x-schule: 1» (Schutz gegen fremde Formulare).
 export class ApiFehler extends Error { constructor(status, msg, feld) { super(msg); this.status = status; this.feld = feld; } }
-export async function api(pfad, { methode = "GET", daten, datei } = {}) {
+export async function api(pfad, { methode = "GET", daten, datei, formular } = {}) {
   const opts = { method: methode, headers: {}, credentials: "same-origin" };
   if (methode !== "GET") opts.headers["x-schule"] = "1";
-  if (datei) { const f = new FormData(); f.append("datei", datei); opts.body = f; }
+  if (formular) opts.body = formular;
+  else if (datei) { const f = new FormData(); f.append("datei", datei); opts.body = f; }
   else if (daten !== undefined) { opts.headers["content-type"] = "application/json"; opts.body = JSON.stringify(daten); }
   let res;
   try { res = await fetch(pfad, opts); } catch { throw new ApiFehler(0, "Keine Verbindung zum Server. Bitte Internet prüfen."); }

@@ -14,5 +14,13 @@ export function werkzeuge(app) {
   }
   const get = (url, cookie) => app.inject({ method: "GET", url, headers: cookie ? { cookie } : {} });
   const send = (method, url, cookie, payload) => app.inject({ method, url, headers: { ...H, cookie }, payload });
-  return { anmelden, get, send };
+  // multipart von Hand: felder { name: wert }, dateien [{ feld, name, buf }]
+  const hochladen = (url, cookie, felder = {}, dateien = []) => {
+    const g = "----rescool" + Math.random().toString(16).slice(2), teile = [];
+    for (const [k, v] of Object.entries(felder)) teile.push(Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+    for (const d of dateien) teile.push(Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="${d.feld || "datei"}"; filename="${d.name}"\r\nContent-Type: application/octet-stream\r\n\r\n`), Buffer.from(d.buf), Buffer.from("\r\n"));
+    teile.push(Buffer.from(`--${g}--\r\n`));
+    return app.inject({ method: "POST", url, headers: { ...H, cookie, "content-type": `multipart/form-data; boundary=${g}` }, payload: Buffer.concat(teile) });
+  };
+  return { anmelden, get, send, hochladen };
 }

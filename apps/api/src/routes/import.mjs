@@ -1,4 +1,5 @@
-// Import von Klassenlisten (CSV oder Excel). Zwei Schritte: Vorschau (nichts wird geändert), dann Ausführen.
+// Import von Klassenlisten (CSV oder Excel, z. B. aus schulNetz oder Evento) und aus Untis (GPU-Dateien).
+// Zwei Schritte: Vorschau (nichts wird geändert), dann Ausführen.
 // Erkannte Spalten: Nachname, Vorname, E-Mail, Klasse, Rolle, Nummer (aus der Schulverwaltung), Kürzel.
 import Papa from "papaparse";
 import ExcelJS from "exceljs";
@@ -6,16 +7,19 @@ import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
 import { pruefe } from "@schule/shared";
+import JSZip from "jszip";
+import { paketLesen, paketUebernehmen } from "../untis.mjs";
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]/g, "");
 const SPALTEN = {
-  nachname: ["nachname", "name", "familienname", "nom"],
-  vorname: ["vorname", "rufname", "prenom"],
-  email: ["email", "mail", "emailadresse", "emailschule", "upn"],
-  klasse: ["klasse", "klassenbezeichnung", "classe"],
-  rolle: ["rolle", "funktion", "typ"],
-  nummer: ["nummer", "id", "schuelernummer", "schulernummer", "personennummer", "extern", "externid", "nr"],
-  kuerzel: ["kuerzel", "kurzel", "lehrerkuerzel"],
+  // Spaltentitel aus schulNetz und Evento eingeschlossen (z. B. «Personen-Nr.», «E-Mail Schule», «Klassenbezeichnung»)
+  nachname: ["nachname", "name", "familienname", "nom", "nameschueler", "nameperson"],
+  vorname: ["vorname", "rufname", "prenom", "vornameschueler"],
+  email: ["email", "mail", "emailadresse", "emailschule", "upn", "emailgeschaeftlich", "emailintern", "schulemail", "emailschulisch", "benutzername"],
+  klasse: ["klasse", "klassenbezeichnung", "classe", "klassenname", "stammklasse", "klassekurz"],
+  rolle: ["rolle", "funktion", "typ", "personentyp"],
+  nummer: ["nummer", "id", "schuelernummer", "schulernummer", "personennummer", "personennr", "pnr", "extern", "externid", "nr", "schuelerid", "schulerid", "personid", "personenid", "idperson", "eventoid", "schulnetzid", "matrikelnummer"],
+  kuerzel: ["kuerzel", "kurzel", "lehrerkuerzel", "lpkuerzel", "kurzzeichen"],
 };
 const ROLLE = (x) => { const n = norm(x); return /lehr|lp|teacher/.test(n) ? "lehrperson" : /schulleit/.test(n) ? "schulleitung" : /admin/.test(n) ? "admin" : "schueler"; };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -87,7 +91,42 @@ export default async function (app) {
         await q("INSERT INTO klasse_schueler (klasse_id, person_id, von) VALUES ($1,$2,current_date) ON CONFLICT DO NOTHING", [klassenId.get(kname), pid]);
       }
     }
-    await protokolliere(q, req, "import.ausgefuehrt", "schuljahr", j.id, null, { neu, aktualisiert, neueKlassen });
-    return { neu, aktualisiert, neueKlassen };
+    // Abgleich mit der Schulverwaltung: Schülerinnen und Schüler mit Nummer, die in der Datei fehlen, gelten als ausgetreten
+    let ausgetreten = 0;
+    if (req.body.austritte === true) {
+      const nummern = zeilen.filter((z) => z.rolle === "schueler" || !z.rolle).map((z) => String(z.nummer || "").trim()).filter(Boolean);
+      if (nummern.length >= 5) ausgetreten = (await q(`UPDATE person p SET status = 'ausgetreten' WHERE p.status = 'aktiv' AND p.extern_id IS NOT NULL AND NOT (p.extern_id = ANY($1))
+        AND EXISTS (SELECT 1 FROM rolle r WHERE r.person_id = p.id AND r.art = 'schueler') AND NOT EXISTS (SELECT 1 FROM rolle r WHERE r.person_id = p.id AND r.art IN ('lehrperson','admin','schulleitung')) RETURNING p.id`, [nummern])).length;
+    }
+    await protokolliere(q, req, "import.ausgefuehrt", "schuljahr", j.id, null, { neu, aktualisiert, neueKlassen, ausgetreten });
+    return { neu, aktualisiert, neueKlassen, ausgetreten };
+  }));
+
+  // Untis: eine oder mehrere GPU-Dateien oder ein ZIP mit ihnen. Feld «vorschau»=1: nur zählen. Feld «schuljahr_id».
+  app.post("/api/import/untis", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "import.ausfuehren");
+    if (!req.isMultipart || !req.isMultipart()) fehler(400, "Bitte die Untis-Dateien wählen.");
+    const dateien = [], felder = {};
+    let summe = 0;
+    for await (const part of req.parts({ limits: { fileSize: 20 * 1024 * 1024, files: 20 } })) {
+      if (part.type !== "file") { felder[part.fieldname] = part.value; continue; }
+      const buf = await part.toBuffer();
+      summe += buf.length; if (summe > 40e6) fehler(413, "Die Dateien sind zusammen zu gross.");
+      if (/\.zip$/i.test(part.filename)) {
+        const zip = await JSZip.loadAsync(buf);
+        for (const e of Object.values(zip.files)) if (!e.dir && /\.(txt|csv)$/i.test(e.name) && dateien.length < 20) dateien.push({ name: e.name.split("/").pop(), buf: await e.async("nodebuffer") });
+      } else dateien.push({ name: part.filename, buf });
+    }
+    if (!dateien.length) fehler(400, "Bitte die Untis-Dateien (GPU001.TXT bis GPU010.TXT) oder ein ZIP mit ihnen wählen.");
+    const p = paketLesen(dateien);
+    if (!p.dateien.length) fehler(400, "Keine Untis-Datei erkannt. Erwartet werden GPU001.TXT (Stundenplan), GPU002 (Unterricht), GPU003 (Klassen), GPU004 (Lehrpersonen), GPU006 (Fächer) oder GPU010 (Schülerinnen und Schüler).");
+    const jahrId = /^[0-9a-f-]{36}$/.test(felder.schuljahr_id || "") ? felder.schuljahr_id : null;
+    const [j] = await q(jahrId ? "SELECT id, bezeichnung FROM schuljahr WHERE id = $1" : "SELECT id, bezeichnung FROM schuljahr WHERE aktiv LIMIT 1", jahrId ? [jahrId] : []);
+    if (!j) fehler(400, "Bitte zuerst ein Schuljahr anlegen.");
+    const vorschau = felder.vorschau === "1";
+    const zahlen = await paketUebernehmen(q, p, { schuljahrId: j.id, vorschau });
+    if (!vorschau) await protokolliere(q, req, "import.untis", "schuljahr", j.id, null, zahlen);
+    return { vorschau, schuljahr: j.bezeichnung, dateien: p.dateien, hinweise: p.hinweise, zahlen,
+      beispiele: { lehrer: p.lehrer.slice(0, 6), klassen: p.klassen.slice(0, 12).map((k) => k.name), faecher: p.faecher.slice(0, 12).map((f) => f.kuerzel) } };
   }));
 }
