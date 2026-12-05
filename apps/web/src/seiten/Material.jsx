@@ -2,6 +2,7 @@
 // Ein Klick öffnet die Schublade rechts: Vorschau, Teilen, Freigabe für Klassen, Versionen.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { MoodleDialog, OneDriveDialog } from "./Lehrmittel.jsx";
 import { api, hochladen } from "../api.js";
 import { useLaden, Laden, Dialog, useMeldung, Symbol, Etikett, groesse, wann, datumCH } from "../ui.jsx";
 
@@ -81,7 +82,9 @@ export default function Material() {
   const pfad = `/api/material?${new URLSearchParams(Object.entries({ bereich: s2 && bereich === "meine" ? "meine" : bereich, ordner, fach, art, suche: s2 }).filter(([, v]) => v))}`;
   const z = useLaden(pfad);
   const [offen, setOffen] = useState(null);
-  const [neu, setNeu] = useState(null); // "ordner" | "link" | "text"
+  const [neu, setNeu] = useState(null); // "ordner" | "link" | "text" | "moodle" | "onedrive"
+  // Zurück von der Anmeldung bei Microsoft: OneDrive gleich öffnen
+  useEffect(() => { if (sp.get("onedrive") === "1") { setNeu("onedrive"); const n = new URLSearchParams(sp); n.delete("onedrive"); setSp(n, { replace: true }); } }, []);
   const meld = useMeldung();
   const suchfeld = useRef(null); const dateiwahl = useRef(null);
   const setze = (x) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(x)) v ? n.set(k, v) : n.delete(k); setSp(n); };
@@ -106,6 +109,8 @@ export default function Material() {
           <button className="knopf leise-knopf" onClick={() => setNeu("ordner")}><Symbol.ordner />Neuer Ordner</button>
           <button className="knopf" onClick={() => setNeu("link")}><Symbol.link />Link</button>
           <button className="knopf" onClick={() => setNeu("text")}><Symbol.text />Text</button>
+          <button className="knopf" onClick={() => setNeu("onedrive")}>OneDrive</button>
+          <button className="knopf" onClick={() => setNeu("moodle")}>Moodle</button>
           <button className="knopf haupt-knopf" onClick={() => dateiwahl.current.click()}><Symbol.hoch />Hochladen</button>
           <input ref={dateiwahl} type="file" multiple hidden onChange={(e) => { if (e.target.files.length) { if (bereich !== "meine") setze({ bereich: "", ordner: "" }); start(e.target.files, { ordner_id: bereich === "meine" ? ordner : "" }); } e.target.value = ""; }} />
         </div>
@@ -159,7 +164,9 @@ export default function Material() {
             </div>
 
             <MaterialSchublade id={offen} onZu={() => setOffen(null)} onGeaendert={z.neu} meinUnterricht={d.meinUnterricht} faecher={d.faecher} ordner={d.ordner} />
-            <NeuDialog art={neu} zu={() => setNeu(null)} ordner={bereich === "meine" ? ordner : ""} faecher={d.faecher} meineFaecher={d.meineFaecher} fertig={(m) => { z.neu(); if (m && m.id) setOffen(m.id); }} />
+            <MoodleDialog offen={neu === "moodle"} zu={() => setNeu(null)} meinUnterricht={d.meinUnterricht} faecher={d.faecher} fertig={(r) => { z.neu(); if (r && r.ordner_id) setze({ bereich: "", ordner: r.ordner_id }); }} />
+            <OneDriveDialog offen={neu === "onedrive"} zu={() => setNeu(null)} meinUnterricht={d.meinUnterricht} ordner={bereich === "meine" ? ordner : ""} fertig={z.neu} />
+            <NeuDialog art={["moodle", "onedrive"].includes(neu) ? null : neu} zu={() => setNeu(null)} ordner={bereich === "meine" ? ordner : ""} faecher={d.faecher} meineFaecher={d.meineFaecher} fertig={(m) => { z.neu(); if (m && m.id) setOffen(m.id); }} />
           </div>);
       }}</Laden>
       {zieht && <AblegenHinweis ziel="in Ihre Ablage" />}
@@ -260,6 +267,7 @@ export function MaterialSchublade({ id, onZu, onGeaendert, meinUnterricht = [], 
           <Vorschau d={d} />
           {d.darfBearbeiten && !d.geloescht_am && <Bearbeiten d={d} faecher={faecher} ordner={ordner} gespeichert={() => geaendert("Gespeichert.")} />}
           {!d.geloescht_am && <Freigaben d={d} meinUnterricht={meinUnterricht} tun={tun} />}
+          {d.typ === "datei" && d.darfBearbeiten && d.herkunft === "onedrive" && d.herkunft_art === "kopie" && <button className="knopf klein-knopf" style={{ justifySelf: "start" }} onClick={() => tun(async () => { const r = await api(`/api/onedrive/aktualisieren/${d.id}`, { methode: "POST", daten: {} }); return r; }, "Mit OneDrive abgeglichen.")}>Aus OneDrive aktualisieren</button>}
           {d.typ === "datei" && d.versionen && <Versionen d={d} tun={tun} />}
           {d.darfBearbeiten && <section className="reihe">
             {d.geloescht_am ? <>

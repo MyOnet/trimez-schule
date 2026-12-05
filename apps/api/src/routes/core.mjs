@@ -120,7 +120,8 @@ export default async function (app) {
     return { datum: tag, lektionen, zeit, aenderungen, freieRaeume: frei.map((r) => ({ id: r.id, name: r.name, art: r.art, plaetze: r.plaetze })), freiIn: nr,
       zahlen: { personal: p.n, raeume: raeume.length, lektionenHeute: bel.lektionen.length, reservationenHeute: bel.reservationen.length, konflikte: konflikte(alle).length },
       absenzen, darf: { stundenplan: darf(ctx, "stundenplan.verwalten"), aendern: darf(ctx, "stundenplan.aendern"), raeume: darf(ctx, "core.raeume"), personal: darf(ctx, "core.personal"),
-        absenzen: darf(ctx, "absenz.klasse"), verwalten: darf(ctx, "klasse.verwalten"), einstellungen: darf(ctx, "schule.einstellungen"), protokoll: darf(ctx, "protokoll.lesen"), zeugnisse: darf(ctx, "zeugnis.erstellen") } };
+        absenzen: darf(ctx, "absenz.klasse"), verwalten: darf(ctx, "klasse.verwalten"),
+        leitung: ctx.rollen.has("admin") || ctx.rollen.has("schulleitung"), klp: !!(ctx.klp && ctx.klp.size), lehrperson: ctx.rollen.has("lehrperson"), einstellungen: darf(ctx, "schule.einstellungen"), protokoll: darf(ctx, "protokoll.lesen"), zeugnisse: darf(ctx, "zeugnis.erstellen") } };
   }));
 
   /* ---------- Stundenplan ---------- */

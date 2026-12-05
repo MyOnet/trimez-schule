@@ -10,6 +10,7 @@ import Export from "./Export.jsx";
 import Datenschutz from "./Datenschutz.jsx";
 import Vertretungen from "./Vertretungen.jsx";
 import Lernumgebung from "./Lernumgebung.jsx";
+import { Einrichtung, Fruehwarnung, Auswertungen, Ausgleich } from "./Einstieg.jsx";
 import "./core.css";
 
 const TAGE = ["", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -17,7 +18,10 @@ const TAGE_KURZ = ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const RAUM_ART = { zimmer: "Schulzimmer", labor: "Labor", informatik: "Informatik", turnhalle: "Turnhalle", aula: "Aula", musik: "Musik", gestalten: "Gestalten", andere: "Anderer Raum" };
 const AENDERUNG = { ausfall: "fällt aus", raum: "Raumwechsel", vertretung: "Vertretung", zusatz: "Zusatzlektion" };
 const KONFLIKT = { raum: "Raum doppelt belegt", lehrperson: "Lehrperson doppelt eingeteilt", klasse: "Klasse doppelt eingeteilt" };
-const BEREICHE = [["", "Heute"], ["stundenplan", "Stundenplan"], ["raeume", "Räume"], ["personal", "Personal"], ["vertretungen", "Vertretungen"], ["absenzen", "Absenzen"], ["verwaltung", "Verwaltung"]];
+const BEREICHE = [["", "Heute"], ["einrichtung", "Einrichtung"], ["stundenplan", "Stundenplan"], ["raeume", "Räume"], ["personal", "Personal"], ["vertretungen", "Vertretungen"], ["absenzen", "Absenzen"],
+  ["fruehwarnung", "Frühwarnung"], ["ausgleich", "Nachteilsausgleich"], ["auswertungen", "Auswertungen"], ["verwaltung", "Verwaltung"]];
+// Wer sieht welchen Bereich (die Rechte prüft der Server)
+const SICHTBAR = { absenzen: (d) => d.absenzen, einrichtung: (d) => d.einstellungen, fruehwarnung: (d) => d.leitung || d.klp, ausgleich: (d) => d.leitung || d.lehrperson, auswertungen: (d) => d.leitung };
 const plusTag = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const heuteISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
 
@@ -31,7 +35,7 @@ export default function Core() {
     <header className="core-kopf">
       <div className="core-marke"><CoreZeichen /><span>CORE</span></div>
       <nav className="core-reiter" aria-label="Bereiche von CORE">
-        {BEREICHE.filter(([k]) => k !== "absenzen" || heute.daten?.darf.absenzen).map(([k, t]) =>
+        {BEREICHE.filter(([k]) => !SICHTBAR[k] || (heute.daten && SICHTBAR[k](heute.daten.darf))).map(([k, t]) =>
           <Link key={k} to={k ? `${b}/${k}` : b} aria-current={bereich === k ? "page" : undefined}>{t}</Link>)}
       </nav>
     </header>
@@ -42,6 +46,10 @@ export default function Core() {
     {bereich === "vertretungen" && heute.daten && <Vertretungen darf={heute.daten.darf} />}
     {bereich === "absenzen" && <Absenzen kurz={kurz} />}
     {bereich === "verwaltung" && <Verwaltung zustand={heute} kurz={kurz} />}
+    {bereich === "einrichtung" && <div className="core-seite"><Einrichtung kurz={kurz} /></div>}
+    {bereich === "fruehwarnung" && <div className="core-seite"><Fruehwarnung kurz={kurz} /></div>}
+    {bereich === "auswertungen" && <div className="core-seite"><Auswertungen /></div>}
+    {bereich === "ausgleich" && <div className="core-seite"><Ausgleich /></div>}
   </div>;
 }
 

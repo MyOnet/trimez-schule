@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, hochladen } from "../../api.js";
 import { useLaden, Laden, Dialog, useMeldung, Symbol, wann } from "../../ui.jsx";
-import { TYPEN, neuerTeil } from "@schule/shared";
+import { TYPEN, neuerTeil, gesamtPunkte, poolWarnungen } from "@schule/shared";
 import TeilFormular from "./TeilFormular.jsx";
 import Formatiert from "./Formatiert.jsx";
 
@@ -35,7 +35,7 @@ function Editor({ d, neu }) {
     clearTimeout(timer.current[t.id]);
     timer.current[t.id] = setTimeout(async () => {
       setSpeichert((n) => n + 1);
-      try { const r = await api(`/api/teile/${t.id}`, { methode: "PUT", daten: { teil: t } }); setTeile((ts) => ts.map((x) => (x.id === t.id ? { ...x, fehler: r.fehler, dirty: false } : x))); if (r.fehler) setP((alt) => ({ ...alt, status: "entwurf" })); }
+      try { const r = await api(`/api/teile/${t.id}`, { methode: "PUT", daten: { teil: t, pool: t.pool || "" } }); setTeile((ts) => ts.map((x) => (x.id === t.id ? { ...x, fehler: r.fehler, dirty: false } : x))); if (r.fehler) setP((alt) => ({ ...alt, status: "entwurf" })); }
       catch (e) { meld(e.message, true); } finally { setSpeichert((n) => n - 1); }
     }, 700);
   };
@@ -70,7 +70,10 @@ function Editor({ d, neu }) {
   };
   let nr = 0;
   const nummern = teile.map((t) => (t.typ === "abschnitt" ? null : ++nr));
-  const punkte = teile.reduce((a, t) => a + Number(t.punkte || 0), 0);
+  const punkte = gesamtPunkte(teile, p.einstellungen);
+  const pools = [...new Set(teile.map((t) => t.pool).filter(Boolean))];
+  const poolHinweise = poolWarnungen(teile);
+  const ziehen = (name, n) => kopfSpeichern({ einstellungen: { ...p.einstellungen, pools: { ...(p.einstellungen.pools || {}), [name]: n } } });
   const offen = teile.filter((t) => t.fehler).length;
 
   return (
@@ -100,12 +103,20 @@ function Editor({ d, neu }) {
       {gesperrt && <div className="hinweis" style={{ marginBottom: 18 }}><span>{p.status === "laeuft" ? "Die Prüfung läuft." : "Die Prüfung wurde durchgeführt."} Aufgaben lassen sich nicht mehr ändern. Für eine neue Durchführung «Für andere Klasse kopieren» verwenden.</span></div>}
       {offen > 0 && !gesperrt && <div className="hinweis" style={{ marginBottom: 18 }}><span><b>{offen === 1 ? "Eine Aufgabe ist" : `${offen} Aufgaben sind`} noch unvollständig.</b> Sie sind rot markiert. Gespeichert wird trotzdem.</span></div>}
 
+      {pools.length > 0 && <div className="pool-leiste" aria-label="Aufgabenpools">
+        {pools.map((name) => { const n = teile.filter((t) => t.pool === name).length; const k = Math.min(n, (p.einstellungen.pools || {})[name] || 1);
+          return <div key={name} className="pool-info"><span className="pool-marke">{name}</span><span>{n} Varianten. Jede Person bekommt</span>
+            <select value={k} disabled={gesperrt} onChange={(e) => ziehen(name, Number(e.target.value))} aria-label={`Anzahl aus Pool ${name}`}>{Array.from({ length: n }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select><span>davon, zufällig.</span></div>; })}
+        {poolHinweise.map((h) => <p key={h} className="klein pool-warn">{h}</p>)}
+      </div>}
+      <datalist id="pool-namen">{pools.map((x) => <option key={x} value={x} />)}</datalist>
       <div className="editor">
         <nav className="gliederung" aria-label="Gliederung">
           {teile.map((t, k) => <button key={t.id} className={"gl-eintrag" + (t.typ === "abschnitt" ? " abschnitt" : "") + (t.fehler ? " fehlt" : "")}
             onClick={() => document.getElementById("teil-" + t.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
             <span className="gl-nr">{nummern[k] || "§"}</span>
             <span className="gl-text">{t.typ === "abschnitt" ? t.inhalt.titel || "Abschnitt" : (t.inhalt.frage || t.inhalt.text || TYPEN[t.typ].name).replace(/\\circ/g, "°").replace(/\\[a-zA-Z]+/g, "").replace(/[*$\\{}^]/g, "").slice(0, 60) || TYPEN[t.typ].name}</span>
+            {t.pool && <span className="pool-marke klein" title={`Pool ${t.pool}`}>{t.pool.slice(0, 6)}</span>}
             {t.typ !== "abschnitt" && <span className="gl-p">{fmtP(t.punkte)}</span>}
           </button>)}
           <div className="gl-aktionen">
@@ -127,7 +138,8 @@ function Editor({ d, neu }) {
               <header className="teil-kopf">
                 <span className="teil-nr">{nummern[k] ? `Aufgabe ${nummern[k]}` : "Abschnitt"}</span>
                 <span className="chip">{TYPEN[t.typ].name}</span>
-                {TYPEN[t.typ].punkte && <label className="punkte-feld"><input inputMode="decimal" value={t.punkte} onChange={(e) => teilAendern({ ...t, punkte: e.target.value })} aria-label="Punkte" />Punkte</label>}
+                {TYPEN[t.typ].punkte && <label className="punkte-feld"><input inputMode="decimal" value={t.punkte} readOnly={!!(t.inhalt.raster && t.inhalt.raster.length)} onChange={(e) => teilAendern({ ...t, punkte: e.target.value })} aria-label="Punkte" />Punkte</label>}
+                {t.typ !== "abschnitt" && <label className="pool-feld" title="Aufgaben mit gleichem Pool-Namen sind Varianten; jede Person bekommt nur einen Teil davon"><span>Pool</span><input list="pool-namen" value={t.pool || ""} onChange={(e) => teilAendern({ ...t, pool: e.target.value.slice(0, 40) })} placeholder="–" aria-label="Pool" /></label>}
                 <span className="reihe" style={{ gap: 0, marginLeft: "auto" }}>
                   <button className="knopf leise-knopf klein-knopf" disabled={!k} onClick={() => verschieben(k, -1)} aria-label="nach oben">↑</button>
                   <button className="knopf leise-knopf klein-knopf" disabled={k === teile.length - 1} onClick={() => verschieben(k, 1)} aria-label="nach unten">↓</button>
@@ -170,19 +182,21 @@ function TypBild({ typ }) {
     zuordnung: <><path d="M6 9h8M6 18h8M6 27h8M26 9h8M26 18h8M26 27h8" {...P} /><path d="M15 9l10 18M15 18l10-9M15 27l10-9" {...P} strokeDasharray="2 2.5" /></>,
     reihenfolge: <><path d="M12 8h20M12 18h20M12 28h20" {...P} /><path d="M6 6v24M3.5 27l2.5 3 2.5-3" {...P} /></>,
     freitext: <><path d="M6 8h22" {...P} /><rect x="6" y="13" width="28" height="18" rx="2" {...P} /><path d="M10 19h20M10 24h16" {...P} opacity=".5" /></>,
+    formel: <><path d="M6 8h18" {...P} /><path d="M8 26l3-8 3 8M9.2 23h3.6" {...P} /><path d="M18 16v14M17 16h4" {...P} /><path d="M23 21l7 0M26.5 17.5v7" {...P} /><path d="M33 13l1.5 1.5" {...P} /></>,
   }[typ];
   return <svg viewBox="0 0 40 36" width="40" height="36" aria-hidden="true">{s}</svg>;
 }
 
 function Aufgabenbank({ offen, zu, pid, fachId, fertig }) {
   const [suche, setSuche] = useState(""); const [liste, setListe] = useState(null); const [wahl, setWahl] = useState([]); const meld = useMeldung();
-  useEffect(() => { if (offen) setWahl([]); }, [offen]);
+  const [alsPool, setAlsPool] = useState(false); const [pool, setPool] = useState(""); const [ziehen, setZiehen] = useState(1);
+  useEffect(() => { if (offen) { setWahl([]); setAlsPool(false); setPool(""); setZiehen(1); } }, [offen]);
   useEffect(() => {
     if (!offen) return;
     const t = setTimeout(async () => { try { setListe(await api(`/api/aufgaben?${new URLSearchParams(suche ? { suche } : fachId ? { fach: fachId } : {})}`)); } catch { setListe([]); } }, 200);
     return () => clearTimeout(t);
   }, [offen, suche, fachId]);
-  const einfuegen = async () => { try { await api(`/api/pruefungen/${pid}/aus-bank`, { methode: "POST", daten: { aufgabe_ids: wahl } }); meld(wahl.length === 1 ? "Aufgabe eingefügt." : `${wahl.length} Aufgaben eingefügt.`); zu(); fertig(); } catch (e) { meld(e.message, true); } };
+  const einfuegen = async () => { try { await api(`/api/pruefungen/${pid}/aus-bank`, { methode: "POST", daten: { aufgabe_ids: wahl, ...(alsPool && pool.trim() ? { pool: pool.trim(), ziehen } : {}) } }); meld(wahl.length === 1 ? "Aufgabe eingefügt." : `${wahl.length} Aufgaben eingefügt.`); zu(); fertig(); } catch (e) { meld(e.message, true); } };
   return <Dialog offen={offen} titel="Aus der Aufgabenbank" onZu={zu}>
     <div className="stapel" style={{ gap: 14 }}>
       <div className="suchfeld"><Symbol.suche /><input type="search" value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Aufgaben suchen" aria-label="Aufgaben suchen" autoFocus /></div>
@@ -194,7 +208,12 @@ function Aufgabenbank({ offen, zu, pid, fachId, fertig }) {
             <span className="leise klein">{String(a.punkte)} P.</span>
           </label>)}
       </div>
-      <div className="reihe" style={{ justifyContent: "flex-end" }}><button className="knopf leise-knopf" onClick={zu}>Abbrechen</button><button className="knopf haupt-knopf" disabled={!wahl.length} onClick={einfuegen}>{wahl.length > 1 ? `${wahl.length} einfügen` : "Einfügen"}</button></div>
+      {wahl.length > 1 && <div className="pool-wahl">
+        <label className="check"><input type="checkbox" checked={alsPool} onChange={(e) => setAlsPool(e.target.checked)} style={{ width: "auto", minHeight: 0 }} />Als Pool: jede Person bekommt nur einen Teil davon</label>
+        {alsPool && <div className="reihe"><label className="feld">Name des Pools<input value={pool} onChange={(e) => setPool(e.target.value)} placeholder="z. B. Bruchrechnen" /></label>
+          <label className="feld">Pro Person<select value={ziehen} onChange={(e) => setZiehen(Number(e.target.value))}>{wahl.map((_, i) => <option key={i} value={i + 1}>{i + 1} von {wahl.length}</option>)}</select></label></div>}
+      </div>}
+      <div className="reihe" style={{ justifyContent: "flex-end" }}><button className="knopf leise-knopf" onClick={zu}>Abbrechen</button><button className="knopf haupt-knopf" disabled={!wahl.length || (alsPool && !pool.trim())} onClick={einfuegen}>{wahl.length > 1 ? `${wahl.length} einfügen` : "Einfügen"}</button></div>
     </div>
   </Dialog>;
 }
@@ -251,6 +270,8 @@ function Einstellungen({ offen, zu, p, speichern }) {
       <label className="feld">Weitere erlaubte Hilfsmittel (Text)<small>Erscheint auf der Prüfung, z. B. «Duden auf Papier»</small><input value={e.hilfsmittel || ""} onChange={(x) => setE({ ...e, hilfsmittel: x.target.value })} /></label>
       <label className="check"><input type="checkbox" checked={e.rueckwaerts !== false} onChange={(x) => setE({ ...e, rueckwaerts: x.target.checked })} style={{ width: "auto", minHeight: 0 }} />Zurückblättern erlaubt</label>
       <label className="check"><input type="checkbox" checked={!!e.mischen} onChange={(x) => setE({ ...e, mischen: x.target.checked })} style={{ width: "auto", minHeight: 0 }} />Antworten bei Auswahlaufgaben für jede Person mischen</label>
+      <label className="check"><input type="checkbox" checked={!!e.aufgaben_mischen} onChange={(x) => setE({ ...e, aufgaben_mischen: x.target.checked })} style={{ width: "auto", minHeight: 0 }} />Reihenfolge der Aufgaben für jede Person mischen (Abschnitte bleiben an ihrem Platz)</label>
+      <label className="check"><input type="checkbox" checked={!!e.anonym} onChange={(x) => setE({ ...e, anonym: x.target.checked })} style={{ width: "auto", minHeight: 0 }} />Anonym korrigieren: Namen erst nach der Korrektur aufdecken</label>
       <div className="reihe" style={{ justifyContent: "flex-end" }}><button type="button" className="knopf leise-knopf" onClick={zu}>Abbrechen</button><button className="knopf haupt-knopf">Speichern</button></div>
     </form>
   </Dialog>;

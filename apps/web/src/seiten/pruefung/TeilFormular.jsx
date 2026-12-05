@@ -1,6 +1,7 @@
 // Eingabe einer Aufgabe je nach Typ. Gesteuert: teil rein, setTeil(neu) raus. Speichern macht der Aufrufer.
 import { useId } from "react";
-import { lueckenLesen } from "@schule/shared";
+import { lueckenLesen, formelGleich, rasterMax } from "@schule/shared";
+import { FormelVorschau } from "./FormelEingabe.jsx";
 import Formatiert, { hatFormat } from "./Formatiert.jsx";
 import { Symbol } from "../../ui.jsx";
 
@@ -119,8 +120,49 @@ export default function TeilFormular({ teil, setTeil }) {
       <div className="zwei">
         <label className="feld">Platz für die Antwort<select value={i.zeilen || 8} onChange={(e) => inhalt({ zeilen: Number(e.target.value) })}>{[3, 5, 8, 12, 20, 30].map((n) => <option key={n} value={n}>{n} Zeilen</option>)}</select></label>
       </div>
-      <TextFeld label="Erwartung und Bewertungsraster" hilfe="Nur für Sie, hilft bei der Korrektur" value={l.erwartung} onChange={(v) => loesung({ erwartung: v })} rows={3} />
+      <RasterEdit raster={i.raster} onChange={(r) => setTeil({ ...teil, inhalt: { ...i, raster: r }, ...(r && r.length ? { punkte: rasterMax(r.filter((k) => k.kriterium && k.stufen.length >= 2)) } : {}) })} />
+      <TextFeld label="Erwartung" hilfe="Nur für Sie, hilft bei der Korrektur" value={l.erwartung} onChange={(v) => loesung({ erwartung: v })} rows={3} />
     </div>;
+
+    case "formel": {
+      const loes = (l.ausdruecke && l.ausdruecke.length ? l.ausdruecke : [l.ausdruck || ""]);
+      let probe = null;
+      try { if (loes[0] && l.probe) probe = formelGleich(l.probe, loes[0]); } catch { probe = null; }
+      return <div className="formular">
+        {frage}
+        <label className="feld">Richtige Lösung<small>Wie auf dem Taschenrechner: 2x^2 + 3x, (a+b)/2, sqrt(x), 3π. Jede gleichwertige Schreibweise gilt als richtig.</small>
+          <input value={loes[0]} onChange={(e) => loesung({ ausdruck: e.target.value, ausdruecke: [e.target.value, ...loes.slice(1)] })} spellCheck={false} placeholder="z. B. x^2 + 2x" /></label>
+        <FormelVorschau eingabe={loes[0]} />
+        <div className="zwei">
+          <label className="feld">Variablen<small>Nur für die Hilfe der Schüler/innen</small><input value={i.variablen || ""} onChange={(e) => inhalt({ variablen: e.target.value })} placeholder="x" /></label>
+          <label className="feld">Verlangte Form<select value={l.form || "gleichwertig"} onChange={(e) => loesung({ form: e.target.value })}>
+            <option value="gleichwertig">Jede gleichwertige Form</option><option value="ausmultipliziert">Ausmultipliziert (sonst Lehrperson entscheidet)</option></select></label>
+        </div>
+        <label className="feld">Probe<small>Eine mögliche Antwort eintippen und sehen, ob sie als richtig gilt</small><input value={l.probe || ""} onChange={(e) => loesung({ probe: e.target.value })} spellCheck={false} placeholder="z. B. x(x+2)" /></label>
+        {l.probe && <p className={"klein " + (probe ? "gut" : "leise")}>{probe === null ? "Probe oder Lösung ist nicht lesbar." : probe ? "Gilt als richtig." : "Gilt als falsch."}</p>}
+      </div>;
+    }
   }
   return null;
+}
+
+// Bewertungsraster: Kriterien mit Stufen (Punkte und Beschreibung). Die Punkte der Aufgabe ergeben sich daraus.
+function RasterEdit({ raster, onChange }) {
+  const r = raster || [];
+  if (!r.length) return <div className="raster-leer"><button type="button" className="knopf klein-knopf" onClick={() => onChange([{ kriterium: "Inhalt", stufen: [{ punkte: 0, text: "fehlt" }, { punkte: 1, text: "teilweise" }, { punkte: 2, text: "vollständig" }] }])}><Symbol.plus />Bewertungsraster</button><small className="leise">Kriterien und Stufen; bei der Korrektur genügt ein Klick pro Kriterium.</small></div>;
+  const setK = (k, x) => onChange(r.map((y, j) => (j === k ? { ...y, ...x } : y)));
+  return <div className="raster-edit feld"><span>Bewertungsraster <small>{rasterMax(r.filter((k) => k.kriterium && k.stufen.length >= 2))} Punkte. Schüler/innen sehen das Raster in der Prüfung.</small></span>
+    {r.map((k, ki) => <div key={ki} className="raster-kriterium">
+      <div className="reihe"><input value={k.kriterium} onChange={(e) => setK(ki, { kriterium: e.target.value })} placeholder="Kriterium, z. B. Argumentation" aria-label={`Kriterium ${ki + 1}`} />
+        <button type="button" className="knopf leise-knopf klein-knopf" onClick={() => onChange(r.filter((_, j) => j !== ki))} aria-label={`Kriterium ${ki + 1} entfernen`}><Symbol.schliessen /></button></div>
+      <div className="raster-stufen">{k.stufen.map((st, si) => <div key={si} className="raster-stufe">
+        <input inputMode="decimal" value={st.punkte} onChange={(e) => setK(ki, { stufen: k.stufen.map((x, j) => (j === si ? { ...x, punkte: e.target.value } : x)) })} aria-label="Punkte" className="raster-p" />
+        <input value={st.text} onChange={(e) => setK(ki, { stufen: k.stufen.map((x, j) => (j === si ? { ...x, text: e.target.value } : x)) })} placeholder="Beschreibung" aria-label="Beschreibung der Stufe" />
+        {k.stufen.length > 2 && <button type="button" className="knopf leise-knopf klein-knopf" onClick={() => setK(ki, { stufen: k.stufen.filter((_, j) => j !== si) })} aria-label="Stufe entfernen"><Symbol.schliessen /></button>}
+      </div>)}
+        {k.stufen.length < 6 && <button type="button" className="knopf leise-knopf klein-knopf" onClick={() => setK(ki, { stufen: [...k.stufen, { punkte: (Number(k.stufen[k.stufen.length - 1]?.punkte) || 0) + 1, text: "" }] })}><Symbol.plus />Stufe</button>}
+      </div>
+    </div>)}
+    {r.length < 10 && <button type="button" className="knopf leise-knopf klein-knopf" style={{ justifySelf: "start" }} onClick={() => onChange([...r, { kriterium: "", stufen: [{ punkte: 0, text: "" }, { punkte: 1, text: "" }] }])}><Symbol.plus />Kriterium</button>}
+  </div>;
 }

@@ -32,7 +32,7 @@ function suchAnfrage(s) {
 }
 
 const FELDER = `m.id, m.typ, m.titel, m.beschreibung, m.url, m.schlagworte, m.sichtbarkeit, m.stufe, m.fach_id, m.ordner_id, m.besitzer_id,
-  m.erstellt_am, m.geaendert_am, m.geloescht_am, m.lizenz, m.quelle,
+  m.erstellt_am, m.geaendert_am, m.geloescht_am, m.lizenz, m.quelle, m.herkunft->>'quelle' AS herkunft, m.herkunft->>'art' AS herkunft_art,
   f.name AS fach, f.farbe, p.vorname || ' ' || p.nachname AS besitzer,
   v.id AS version_id, v.nr AS version, v.dateiname, v.mime, v.groesse, v.seiten`;
 const JOINS = `LEFT JOIN fach f ON f.id = m.fach_id JOIN person p ON p.id = m.besitzer_id LEFT JOIN material_version v ON v.id = m.aktuelle_version_id`;

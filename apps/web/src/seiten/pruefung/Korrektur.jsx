@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api.js";
 import { useLaden, Laden, useMeldung, Note, Verteilung } from "../../ui.jsx";
-import { lueckenLesen, fmtNote, notenStufe } from "@schule/shared";
+import { lueckenLesen, fmtNote, notenStufe, formelGleich } from "@schule/shared";
 import Formatiert from "./Formatiert.jsx";
+import { FormelVorschau } from "./FormelEingabe.jsx";
 
 const fmtP = (p) => (p == null ? "–" : String(Math.round(p * 100) / 100));
 
@@ -43,6 +44,8 @@ function Ansicht({ d, neu }) {
         </div>
       </div>
 
+      {d.pruefung.anonym && <div className="hinweis anonym-band" style={{ marginBottom: 16 }}><span><b>Anonyme Korrektur.</b> Die Arbeiten sind nummeriert und gemischt. Die Namen erscheinen erst, wenn Sie sie aufdecken; das wird protokolliert.</span>
+        <button className="knopf" onClick={() => { if (confirm("Namen jetzt aufdecken? Danach bleibt die Korrektur für diese Prüfung mit Namen.")) tun(() => api(`/api/pruefungen/${pid}/aufdecken`, { methode: "POST" }), "Namen aufgedeckt."); }}>Namen aufdecken</button></div>}
       <div className="korr-zahlen">
         <div className="kennzahl"><b>{mit.length}</b><span>von {d.schueler.length} geschrieben</span></div>
         <div className="kennzahl"><b>{offenTotal}</b><span>{offenTotal === 1 ? "Antwort offen" : "Antworten offen"}</span></div>
@@ -55,7 +58,7 @@ function Ansicht({ d, neu }) {
       </nav>
 
       {ansicht === "uebersicht" && <Uebersicht d={d} setze={setze} />}
-      {ansicht === "aufgabe" && <NachAufgabe d={d} aufgaben={aufgaben} nr={nr} tid={sp.get("teil") || (aufgaben.find((t) => mit.some((s) => s.teile[t.id].offen)) || aufgaben[0]).id} setze={setze} neu={neu} />}
+      {ansicht === "aufgabe" && <NachAufgabe d={d} aufgaben={aufgaben} nr={nr} tid={sp.get("teil") || (aufgaben.find((t) => mit.some((s) => s.teile[t.id]?.offen)) || aufgaben[0]).id} setze={setze} neu={neu} />}
       {ansicht === "person" && <NachPerson d={d} aufgaben={aufgaben} nr={nr} sid={sp.get("person") || (mit.find((s) => s.offen) || mit[0] || {}).id} setze={setze} neu={neu} />}
     </div>);
 }
@@ -67,7 +70,7 @@ function Uebersicht({ d, setze }) {
       <tbody>{d.schueler.map((s) => <tr key={s.id} className={s.versuch ? "klickbar" : "fehlt"} onClick={() => s.versuch && setze({ ansicht: "person", person: s.id })}>
         <th scope="row"><b>{s.nachname}</b> {s.vorname}</th>
         {s.versuch ? <>
-          <td className="zahl">{fmtP(s.punkte)} / {fmtP(d.total)}</td>
+          <td className="zahl">{fmtP(s.punkte)} / {fmtP(s.moeglich ?? d.total)}</td>
           <td className="zahl"><Note wert={s.note} /></td>
           <td>{s.offen ? <span className="chip gelb">{s.offen} offen</span> : <span className="chip gruen">fertig</span>}</td>
           <td className="leise klein">{s.versuch.abgabe_art === "zeit" ? "Zeitablauf" : s.versuch.abgabe_art === "lehrperson" ? "eingezogen" : s.versuch.status === "laeuft" ? "schreibt noch" : "selbst"}</td>
@@ -88,6 +91,7 @@ function Bewerten({ s, t, neu, autoFokus }) {
     catch (x) { meld(x.message, true); }
   };
   const max = Number(t.punkte);
+  if (t.inhalt.raster && t.inhalt.raster.length) return <RasterBewerten s={s} t={t} e={e} neu={neu} k={k} setK={setK} speichernKommentar={() => speichern(e.manuell ? e.punkte : "", k)} />;
   return <div className={"bewerten" + (e.offen ? " offen" : "")}>
     <div className="bewerten-punkte">
       <label><span className="sr">Punkte</span><input inputMode="decimal" value={p} placeholder={e.auto != null ? fmtP(e.auto) : "?"} autoFocus={autoFokus}
@@ -101,12 +105,32 @@ function Bewerten({ s, t, neu, autoFokus }) {
   </div>;
 }
 
+// Bewertungsraster: pro Kriterium eine Stufe wählen; die Punkte rechnet der Server
+function RasterBewerten({ s, t, e, neu, k, setK, speichernKommentar }) {
+  const meld = useMeldung();
+  const [wahl, setWahl] = useState(e.raster || {});
+  useEffect(() => setWahl(e.raster || {}), [s.versuch.id, t.id, e.raster]);
+  const waehlen = async (ki, si) => {
+    const n = { ...wahl, [ki]: si }; setWahl(n);
+    try { await api(`/api/versuche/${s.versuch.id}/korrektur/${t.id}`, { methode: "PUT", daten: { raster: n, kommentar: k } }); neu(); } catch (x) { meld(x.message, true); }
+  };
+  return <div className={"bewerten raster-bewerten" + (e.offen ? " offen" : "")}>
+    {t.inhalt.raster.map((kr, ki) => <div key={ki} className="raster-zeile" role="radiogroup" aria-label={kr.kriterium}>
+      <span className="raster-krit">{kr.kriterium}</span>
+      <span className="raster-wahl">{kr.stufen.map((st, si) => <button key={si} type="button" role="radio" aria-checked={wahl[ki] === si} className={wahl[ki] === si ? "an" : ""} onClick={() => waehlen(ki, si)} title={st.text}>
+        <b>{fmtP(Number(st.punkte))}</b>{st.text && <small>{st.text}</small>}</button>)}</span>
+    </div>)}
+    <div className="raster-summe"><b>{e.punkte == null ? "?" : fmtP(e.punkte)}</b> / {fmtP(Number(t.punkte))} Punkte</div>
+    <textarea value={k} onChange={(x) => setK(x.target.value)} onBlur={() => { if (k !== (e.kommentar || "")) speichernKommentar(); }} rows={1} placeholder="Kommentar für die Schülerin, den Schüler (optional)" aria-label="Kommentar" />
+  </div>;
+}
+
 function NachAufgabe({ d, aufgaben, nr, tid, setze, neu }) {
   const t = aufgaben.find((x) => x.id === tid) || aufgaben[0];
-  const mit = d.schueler.filter((s) => s.versuch);
+  const mit = d.schueler.filter((s) => s.versuch && s.teile[t.id]);
   const offenZuerst = [...mit].sort((a, b) => (b.teile[t.id].offen - a.teile[t.id].offen));
   return <div>
-    <div className="aufgaben-chips">{aufgaben.map((x) => { const o = mit.filter((s) => s.teile[x.id].offen).length; return <button key={x.id} aria-pressed={x.id === t.id} onClick={() => setze({ teil: x.id })} className={o ? "offen" : ""}>{nr.get(x.id)}{o ? <small>{o}</small> : null}</button>; })}</div>
+    <div className="aufgaben-chips">{aufgaben.map((x) => { const o = d.schueler.filter((s) => s.versuch && s.teile[x.id]?.offen).length; return <button key={x.id} aria-pressed={x.id === t.id} onClick={() => setze({ teil: x.id })} className={o ? "offen" : ""}>{nr.get(x.id)}{o ? <small>{o}</small> : null}</button>; })}</div>
     <div className="karte" style={{ marginBottom: 16 }}>
       <div className="zwischen"><h2 style={{ fontSize: "1.1rem" }}>Aufgabe {nr.get(t.id)} <span className="leise">({fmtP(Number(t.punkte))} Punkte)</span></h2></div>
       {t.inhalt.frage && <Formatiert text={t.inhalt.frage} className="frage" />}
@@ -129,12 +153,12 @@ function NachPerson({ d, aufgaben, nr, sid, setze, neu }) {
   return <div>
     <div className="zwischen" style={{ marginBottom: 14 }}>
       <select value={s.id} onChange={(e) => setze({ person: e.target.value })} style={{ width: "auto" }} aria-label="Person">{mit.map((x) => <option key={x.id} value={x.id}>{x.nachname} {x.vorname}{x.offen ? ` (${x.offen} offen)` : ""}</option>)}</select>
-      <span className="reihe"><b>{fmtP(s.punkte)} / {fmtP(d.total)}</b><Note wert={s.note} gross />
+      <span className="reihe"><b>{fmtP(s.punkte)} / {fmtP(s.moeglich ?? d.total)}</b><Note wert={s.note} gross />
         <button className="knopf klein-knopf" disabled={!k} onClick={() => setze({ person: mit[k - 1].id })}>← Vorherige</button>
         <button className="knopf klein-knopf" disabled={k === mit.length - 1} onClick={() => setze({ person: mit[k + 1].id })}>Nächste →</button></span>
     </div>
     <div className="stapel" style={{ gap: 10 }}>
-      {aufgaben.map((t) => <div key={t.id} className="korr-antwort">
+      {aufgaben.filter((t) => s.teile[t.id]).map((t) => <div key={t.id} className="korr-antwort">
         <div className="korr-wer"><b>Aufgabe {nr.get(t.id)}</b> <Formatiert text={(t.inhalt.frage || "").slice(0, 160)} als="span" className="leise klein" /></div>
         <AntwortAnzeige t={t} wert={s.versuch.antworten[t.id]} />
         <Bewerten s={s} t={t} neu={neu} />
@@ -154,6 +178,7 @@ function Loesung({ t }) {
   if (t.typ === "zuordnung") x = i.paare.map((p) => `${p.links} → ${p.rechts}`).join("; ");
   if (t.typ === "reihenfolge") x = i.elemente.map((e) => e.text).join(" → ");
   if (t.typ === "freitext") x = l.erwartung;
+  if (t.typ === "formel") return <div className="loesung-text" style={{ marginTop: 10 }}><b>Lösung:</b> <FormelVorschau eingabe={l.ausdruck} />{l.form === "ausmultipliziert" ? " Verlangt: ausmultipliziert." : " Jede gleichwertige Form gilt."}</div>;
   return x ? <div className="loesung-text" style={{ marginTop: 10 }}><b>{t.typ === "freitext" ? "Erwartung" : "Lösung"}:</b> <Formatiert text={x} als="span" /></div> : null;
 }
 
@@ -169,6 +194,8 @@ export function AntwortAnzeige({ t, wert }) {
     case "zuordnung": return <div className="antwort">{i.paare.map((p) => { const g = i.paare.find((x) => x.id === wert[p.id]); return <div key={p.id} className={wert[p.id] === p.id ? "richtig" : "falsch"}>{p.links} → {g ? g.rechts : "—"}</div>; })}</div>;
     case "reihenfolge": return <ol className="antwort">{wert.map((rid, k) => { const e = i.elemente.find((x) => x.id === rid); return <li key={rid} className={i.elemente[k] && i.elemente[k].id === rid ? "richtig" : "falsch"}>{e ? e.text : rid}</li>; })}</ol>;
     case "freitext": return <div className="antwort freitext-antwort">{String(wert)}</div>;
+    case "formel": { let ok = false; try { ok = (l.ausdruecke || [l.ausdruck]).some((x) => x && formelGleich(String(wert), x)); } catch { ok = false; }
+      return <div className={"antwort formel-antwort " + (ok ? "richtig" : "falsch")}><code>{String(wert)}</code><FormelVorschau eingabe={String(wert)} /></div>; }
     default: return <div className="antwort">{String(wert)}{t.typ === "zahl" && i.einheit ? ` ${i.einheit}` : ""}</div>;
   }
 }

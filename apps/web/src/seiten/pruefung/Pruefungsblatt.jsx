@@ -3,11 +3,20 @@
 import { useMemo } from "react";
 import { lueckenLesen, mischen, bewerten, fmtNote } from "@schule/shared";
 import Formatiert from "./Formatiert.jsx";
+import FormelEingabe, { FormelVorschau } from "./FormelEingabe.jsx";
 
 const BUCHST = "ABCDEFGHIJKL";
 const fmtP = (p) => (p == null ? "–" : String(Math.round(p * 100) / 100).replace(".", "."));
 
-export default function Pruefungsblatt({ p, teile, antworten, setAntwort, zeigeLoesung, auswertung, schluessel = "vorschau", kopf, nurLesen, alleTeile }) {
+// Text einer Aufgabe zum Vorlesen (ohne Formatierung; Formeln so, wie sie geschrieben sind)
+const sprechText = (t) => [t.inhalt.frage, ...(t.inhalt.optionen || []).map((o, k) => `${BUCHST[k]}: ${o.text}`)].filter(Boolean).join(". ").replace(/[*$\\{}]/g, " ").replace(/\^/g, " hoch ");
+function Vorlesen({ t }) {
+  if (typeof window === "undefined" || !window.speechSynthesis) return null;
+  const los = () => { const u = new SpeechSynthesisUtterance(sprechText(t)); u.lang = "de-CH"; u.rate = .95; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); };
+  return <button type="button" className="knopf klein-knopf leise-knopf vorlesen" onClick={los} aria-label="Aufgabe vorlesen">Vorlesen</button>;
+}
+
+export default function Pruefungsblatt({ p, teile, antworten, setAntwort, zeigeLoesung, auswertung, schluessel = "vorschau", kopf, nurLesen, alleTeile, vorlesen }) {
   // Nummern und Total immer über alle Teile (auch wenn nur ein Teil angezeigt wird)
   const alle = alleTeile || teile;
   let n = 0;
@@ -30,12 +39,12 @@ export default function Pruefungsblatt({ p, teile, antworten, setAntwort, zeigeL
       {teile.map((t, k) => t.typ === "abschnitt"
         ? <section key={t.id || k} className="blatt-abschnitt">{t.inhalt.titel && <h2>{t.inhalt.titel}</h2>}{t.inhalt.text && <Formatiert text={t.inhalt.text} className="lesetext" />}</section>
         : <Aufgabe key={t.id || k} t={t} nr={nrVon.get(t.id || k)} nurLesen={nurLesen} wert={antworten[t.id || k]} setWert={(v) => setAntwort(t.id || k, v)} zeigeLoesung={zeigeLoesung}
-            ergebnis={auswertung ? auswertung.teile[t.id || k] : null} mischen={p.einstellungen?.mischen} schluessel={`${schluessel}:${t.id || k}`} />)}
+            ergebnis={auswertung ? auswertung.teile[t.id || k] : null} mischen={p.einstellungen?.mischen} schluessel={`${schluessel}:${t.id || k}`} vorlesen={vorlesen} />)}
     </article>
   );
 }
 
-function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen: m, schluessel, nurLesen }) {
+function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen: m, schluessel, nurLesen, vorlesen }) {
   const setWert = nurLesen ? () => {} : setze;
   const i = t.inhalt, l = t.loesung || {};
   const fragId = `f-${schluessel}`;
@@ -95,9 +104,14 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
       if (zeigeLoesung && t.loesung) koerper = <>{koerper}<p className="loesung-text">Lösung: {e.map((x) => x.text).join(" → ")}</p></>;
       break;
     }
+    case "formel": koerper = <>
+      <FormelEingabe id={`e-${schluessel}`} wert={wert} onChange={setWert} disabled={nurLesen} label={i.variablen ? `Ihre Antwort (Variablen: ${i.variablen})` : "Ihre Antwort"} />
+      {zeigeLoesung && l.ausdruck && <div className="loesung-text">Lösung: <FormelVorschau eingabe={l.ausdruck} />{l.form === "ausmultipliziert" ? " (ausmultipliziert)" : ""}</div>}</>; break;
     case "freitext": {
       const w = String(wert || "").trim() ? String(wert).trim().split(/\s+/).length : 0;
-      koerper = <><textarea className="freitext" rows={i.zeilen || 8} value={wert || ""} readOnly={nurLesen} onChange={(e) => setWert(e.target.value)} aria-labelledby={fragId} style={{ minHeight: `${(i.zeilen || 8) * 1.9 + 1}rem` }} />
+      koerper = <>{i.raster && i.raster.length > 0 && <details className="raster-sicht"><summary>Bewertungsraster ({i.raster.length} Kriterien)</summary>
+          <ul>{i.raster.map((k, ki) => <li key={ki}><b>{k.kriterium}</b><span>{k.stufen.map((st) => `${st.punkte} P.${st.text ? ": " + st.text : ""}`).join(" · ")}</span></li>)}</ul></details>}
+        <textarea className="freitext" rows={i.zeilen || 8} value={wert || ""} readOnly={nurLesen} onChange={(e) => setWert(e.target.value)} aria-labelledby={fragId} style={{ minHeight: `${(i.zeilen || 8) * 1.9 + 1}rem` }} />
         <div className="leise klein" style={{ textAlign: "right" }}>{w} {w === 1 ? "Wort" : "Wörter"}</div>
         {zeigeLoesung && l.erwartung && <div className="loesung-text"><b>Erwartung:</b> <Formatiert text={l.erwartung} als="span" /></div>}</>;
       break;
@@ -108,6 +122,7 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
       <div className="blatt-nr" aria-hidden="true">{nr}</div>
       <div className="blatt-inhalt">
         <h3 id={fragId} className="sr">Aufgabe {nr}</h3>
+        {vorlesen && <Vorlesen t={t} />}
         {i.frage && <Formatiert text={i.frage} className="frage" />}
         {koerper}
         {ergebnis && ergebnis.kommentar && <div className="kommentar-lp"><b>Kommentar:</b> {ergebnis.kommentar}</div>}

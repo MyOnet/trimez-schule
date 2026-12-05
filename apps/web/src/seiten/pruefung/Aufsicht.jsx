@@ -63,7 +63,7 @@ export default function Aufsicht() {
           <thead><tr><th>Name</th><th>Stand</th><th>Fortschritt</th><th>Zuletzt aktiv</th><th>Hinweise</th><th><span className="sr">Aktionen</span></th></tr></thead>
           <tbody>{d.schueler.map((s) => { const v = s.versuch; const still = v && v.status === "laeuft" && t - new Date(v.letzte_aktivitaet).getTime() > 3 * 60000; return (
             <tr key={s.id} className={v ? v.status : "fehlt"}>
-              <th scope="row"><b>{s.nachname}</b> {s.vorname}</th>
+              <th scope="row"><b>{s.nachname}</b> {s.vorname}{s.ausgleich && <span className="chip ausgleich-chip" title={["Nachteilsausgleich", s.ausgleich.zeit_prozent ? `+${s.ausgleich.zeit_prozent} % Zeit` : "", s.ausgleich.rechner ? "Rechner" : "", s.ausgleich.gross ? "grosse Schrift" : "", s.ausgleich.vorlesen ? "Vorlesen" : "", s.ausgleich.pausen ? "Pausen" : "", s.ausgleich.ruhig ? "separater Raum" : ""].filter(Boolean).join(", ")}>NA</span>}</th>
               <td>{!v ? <span className="status fehlt">nicht begonnen</span> : v.status === "laeuft" ? <span className="status laeuft">schreibt</span> : <span className="status bereit">abgegeben{v.abgabe_art === "zeit" ? " (Zeit)" : v.abgabe_art === "lehrperson" ? " (eingezogen)" : ""}</span>}
                 {v && v.offline_seit && <span className="chip rot" style={{ marginLeft: 6 }} title="Das Gerät meldet sich nicht. Die Antworten bleiben auf dem Gerät gesichert und kommen nach, sobald das Netz zurück ist.">offline seit {new Date(v.offline_seit).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })}</span>}
                 {v && v.zuschlag_min > 0 && <span className="chip" style={{ marginLeft: 6 }}>+{v.zuschlag_min} min</span>}

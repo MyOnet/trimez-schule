@@ -951,3 +951,99 @@ a.sp-ding:hover { background: var(--flaeche3); }
 .sperre-jetzt-liste li span { font-weight: 500; color: var(--text2); font-size: .8rem; }
 .sperre-jetzt-liste li.st-keine_verbindung { box-shadow: inset 0 0 0 1.5px var(--rot); }
 .sperre-jetzt-liste li.st-nicht_gesperrt { box-shadow: inset 0 0 0 1.5px #C98A00; }
+
+/* Übersicht: Einrichtung und Übungsklasse */
+.einstieg-band { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 24px; border-radius: 16px; text-decoration: none; color: var(--text);
+  background: var(--flaeche); border: 1px solid var(--linie); box-shadow: var(--schatten); }
+.einstieg-band:hover { border-color: var(--linie2); }
+.einstieg-zahl { font: 700 .95rem var(--titel); color: var(--text2); min-width: 52px; }
+.einstieg-zahl b { font-size: 1.4rem; color: var(--text); }
+.einstieg-band > span:nth-child(2) { flex: 1; display: grid; gap: 1px; color: var(--text2); font-size: .92rem; }
+.einstieg-band > span:nth-child(2) b { color: var(--text); font-size: 1rem; }
+.einstieg-pfeil { font-size: 1.6rem; color: var(--leise); }
+.uebung-leer, .uebung-karte { padding: 18px 20px; border-radius: 16px; background: var(--flaeche); border: 1px dashed var(--linie2); display: grid; gap: 12px; justify-items: start; }
+.uebung-leer p { margin: 0; max-width: 64ch; color: var(--text2); }
+.uebung-karte { border-style: solid; justify-items: stretch; }
+.uebung-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.uebung-kopf > div:first-child { display: grid; }
+.uebung-personen { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.uebung-personen li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--flaeche2); }
+.uebung-personen li > span:nth-child(2) { flex: 1; }
+.uebung-ini { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--flaeche3); font-weight: 800; color: var(--text2); }
+.uebung-zugang { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
+.uebung-zugang dt { color: var(--text2); }
+.uebung-zugang dd { margin: 0; }
+.uebung-zugang code { font-size: 1rem; user-select: all; }
+
+/* Mathe-Eingabe */
+.formel-eingabe { display: grid; gap: 8px; max-width: 640px; }
+.formel-feld { font: 500 1.05rem/1.3 ui-monospace, "Cascadia Mono", Menlo, monospace; letter-spacing: .01em; }
+.formel-tasten { display: flex; flex-wrap: wrap; gap: 6px; }
+.formel-taste { min-width: 44px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--linie2); background: var(--flaeche2); color: var(--text); font: 600 1rem var(--titel); cursor: pointer; }
+.formel-taste:hover { background: var(--flaeche3); }
+.formel-taste:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+.formel-lesart { min-height: 2.6em; display: flex; align-items: center; padding: 8px 14px; border-radius: 10px; background: var(--flaeche2); border: 1px dashed var(--linie2); font-size: 1.15rem; overflow-x: auto; }
+.formel-lesart.leise { font-size: .88rem; }
+.formel-fehler { color: var(--rot); font-size: .9rem; border-color: color-mix(in srgb, var(--rot) 40%, transparent); }
+.formel-antwort { display: grid; gap: 6px; }
+.formel-antwort code { font-size: .95rem; }
+.formel-antwort .formel-lesart { background: transparent; border: 0; padding: 0; min-height: 0; }
+p.gut { color: var(--gruen); font-weight: 700; }
+
+/* Bewertungsraster */
+.raster-leer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.raster-edit { gap: 10px; }
+.raster-kriterium { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--flaeche2); }
+.raster-kriterium > .reihe input { flex: 1; font-weight: 700; }
+.raster-stufen { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.raster-stufe { display: flex; gap: 4px; align-items: center; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; padding: 3px; }
+.raster-stufe input { min-height: 32px; padding: 3px 8px; border: 0; background: transparent; }
+.raster-stufe input.raster-p { width: 52px; text-align: center; font-weight: 800; border-right: 1px solid var(--linie); border-radius: 0; }
+.raster-sicht { margin: 4px 0 10px; font-size: .9rem; }
+.raster-sicht summary { cursor: pointer; color: var(--text2); font-weight: 700; }
+.raster-sicht ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.raster-sicht li span { display: block; color: var(--text2); font-size: .85rem; }
+.raster-bewerten { gap: 8px; }
+.raster-zeile { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; gap: 10px; align-items: center; }
+.raster-krit { font-weight: 700; font-size: .92rem; }
+.raster-wahl { display: flex; flex-wrap: wrap; gap: 6px; }
+.raster-wahl button { display: grid; gap: 1px; justify-items: start; min-width: 64px; max-width: 220px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--linie2); background: var(--flaeche); color: var(--text); cursor: pointer; text-align: left; }
+.raster-wahl button small { font-size: .74rem; color: var(--text2); line-height: 1.25; }
+.raster-wahl button.an { border-color: var(--gruen); background: var(--gruen-hell); box-shadow: 0 0 0 1px var(--gruen); }
+.raster-wahl button:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+.raster-summe { font-size: .9rem; color: var(--text2); }
+.raster-summe b { color: var(--text); font-size: 1.05rem; }
+@media (max-width: 640px) { .raster-zeile { grid-template-columns: 1fr; } }
+
+/* Aufgabenpools */
+.pool-leiste { display: grid; gap: 6px; padding: 12px 16px; margin-bottom: 16px; border-radius: 14px; background: var(--flaeche); border: 1px solid var(--linie); }
+.pool-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .92rem; }
+.pool-info select { width: auto; min-height: 32px; padding: 2px 8px; }
+.pool-marke { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--gs-hell, var(--flaeche3)); color: var(--gs, var(--text)); font-weight: 800; font-size: .8rem; }
+.pool-warn { color: var(--gelb-text); margin: 0; }
+.pool-feld { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 700; color: var(--text2); }
+.pool-feld input { width: 110px; min-height: 32px; padding: 3px 8px; border-radius: 8px; }
+.pool-wahl { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--flaeche2); }
+
+/* Nachteilsausgleich in der Prüfung */
+.pm-gross .blatt { font-size: 1.22rem; }
+.pm-gross .blatt .frage, .pm-gross .blatt .antwort-feld, .pm-gross .blatt textarea, .pm-gross .blatt .wahl-option { font-size: 1.15em; line-height: 1.55; }
+.pm-ausgleich { font-size: .75rem; font-weight: 800; border-radius: 999px; padding: 2px 10px; background: var(--flaeche3); color: var(--text); }
+.vorlesen { float: right; margin: 0 0 6px 10px; }
+.ausgleich-chip { margin-left: 6px; font-size: .7rem; cursor: help; }
+.anonym-band { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* Lehrmittel: Moodle und OneDrive */
+.lm { gap: 12px; }
+.lm > p { margin: 0; }
+.lm-kurs { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--flaeche2); }
+.lm-abschnitte { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-height: 240px; overflow: auto; font-size: .92rem; }
+.lm-abschnitte span { display: block; color: var(--text2); font-size: .84rem; }
+.lm-pfad { font-size: .9rem; }
+.link-knopf { border: 0; background: none; padding: 0; color: var(--text); text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; }
+.lm-liste { max-height: 320px; overflow: auto; }
+.lm-zeile { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--linie); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lm-zeile:hover { background: var(--flaeche2); }
+.lm-zeile.aus { opacity: .55; cursor: default; }
+.lm-zeile > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-zeichen { color: var(--text2); text-align: center; }

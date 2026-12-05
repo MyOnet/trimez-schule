@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { useIch } from "../App.jsx";
 import { useLaden, Laden, Note, Verteilung, Symbol } from "../ui.jsx";
 import { LernumgebungNoetig, onyxApp } from "./pruefung/Pruefungsmodus.jsx";
+import { EinrichtungHinweis, Uebungsklasse } from "./Uebungsklasse.jsx";
 
 const datumLang = () => new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" });
 
@@ -22,6 +23,7 @@ export default function Uebersicht() {
           <div className="kopf"><div><p className="pfad" style={{ textTransform: "none" }}>{datumLang()}{d.schuljahr ? `, Schuljahr ${d.schuljahr.bezeichnung}` : ""}</p><h1>{gruss}, {ich.person.vorname}.</h1></div></div>
 
           {!d.schuljahr && ich.rechte["schuljahr.verwalten"] && <div className="hinweis" style={{ marginBottom: 24 }}>Legen Sie zuerst ein Schuljahr an und markieren Sie es als aktiv. <Link to={`/s/${kurz}/schuljahre`}>Zu den Schuljahren</Link></div>}
+          {ich.rechte["schule.einstellungen"] && <EinrichtungHinweis kurz={kurz} />}
           {lehrt.length > 0 && <SperreJetzt />}
           {schueler && <MeineLektionen kurz={kurz} />}
           {schueler && <MeinePruefungen kurz={kurz} />}
@@ -52,6 +54,8 @@ export default function Uebersicht() {
                 </div>))}
             </div>
           </section>}
+
+          {ich.rollen.includes("lehrperson") && <Uebungsklasse kurz={kurz} />}
 
           {schueler && <section className="abschnitt">
             <div className="abschnitt-kopf"><h2>Meine Fächer</h2><p>Ein Klick öffnet das Kursnotizbuch</p></div>

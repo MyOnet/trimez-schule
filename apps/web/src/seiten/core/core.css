@@ -207,3 +207,77 @@
 .core-vorschlaege .chip { margin-left: 8px; }
 .core-gruende { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .82rem; color: var(--text2); }
 @media (max-width: 640px) { .core-vzeit { display: none; } }
+
+/* ---------- Einrichtung, Frühwarnung, Auswertungen, Nachteilsausgleich ---------- */
+.core-seite { display: grid; gap: 18px; }
+.core-seite h2 { margin: 0 0 4px; }
+.core-seite h3 { font: 700 .98rem var(--titel); margin: 0; }
+.ein-kopf, .fw-kopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.ein-kopf p, .fw-kopf p { margin: 0; max-width: 62ch; }
+.ein-stand { display: flex; align-items: center; gap: 10px; color: var(--text2); font-size: .9rem; }
+.ein-stand b { font: 800 1.5rem/1 var(--titel); color: var(--text); }
+.ein-ring-bg, .ein-ring { fill: none; stroke-width: 4; }
+.ein-ring-bg { stroke: var(--flaeche3); }
+.ein-ring { stroke: var(--core); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dasharray .4s ease; }
+.ein-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: none; }
+.ein-schritt { display: grid; grid-template-columns: 36px 1fr auto; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--flaeche); border: 1px solid var(--linie); }
+.ein-nr { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 800 .9rem var(--titel); background: var(--flaeche3); color: var(--text2); }
+.ein-erledigt .ein-nr { background: var(--core); color: #fff; }
+.ein-erledigt .ein-text b { color: var(--text2); }
+.ein-spaeter { background: var(--flaeche2); }
+.ein-naechster { border-color: var(--core); box-shadow: 0 0 0 1px var(--core), var(--schatten); }
+.ein-text { display: grid; gap: 2px; min-width: 0; }
+.ein-text span { color: var(--text2); font-size: .9rem; }
+.ein-text small { color: var(--core); font-weight: 700; font-size: .82rem; }
+.ein-aktionen { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { .ein-schritt { grid-template-columns: 32px 1fr; } .ein-aktionen { grid-column: 1 / -1; justify-content: flex-start; } }
+
+.fw-summe { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.fw-summe div { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--flaeche); border: 1px solid var(--linie); }
+.fw-summe b { font: 800 1.7rem/1 var(--titel); }
+.fw-summe span { color: var(--text2); font-size: .84rem; }
+.fw-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fw-person { display: grid; grid-template-columns: minmax(150px, 220px) 1fr auto; gap: 8px 18px; align-items: start; padding: 14px 16px; border-radius: 14px; background: var(--flaeche); border: 1px solid var(--linie); }
+.fw-hoch { border-color: color-mix(in srgb, var(--rot) 45%, var(--linie)); background: color-mix(in srgb, var(--rot-hell) 55%, var(--flaeche)); }
+.fw-name { display: grid; gap: 2px; }
+.fw-name span { font-size: .85rem; }
+.fw-gruende { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: .9rem; }
+.fw-gruende li { display: flex; gap: 8px; align-items: baseline; }
+.fw-art { flex: none; font-size: .74rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--flaeche3); color: var(--text2); }
+.fw-art-promotion, .fw-art-unentschuldigt { background: var(--rot-hell); color: var(--rot); }
+.fw-art-ungenuegend { background: var(--gelb-hell); color: var(--gelb-text); }
+.fw-faecher { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.fw-faecher span { font-size: .78rem; padding: 2px 7px; border-radius: 7px; background: var(--flaeche2); color: var(--text2); font-variant-numeric: tabular-nums; }
+.fw-faecher span.unter { background: var(--n-ungenuegend-bg); color: var(--n-ungenuegend); }
+.fw-person > .knopf { grid-column: 3; grid-row: 1; }
+@media (max-width: 720px) { .fw-person { grid-template-columns: 1fr; } .fw-faecher, .fw-person > .knopf { grid-column: 1; grid-row: auto; justify-self: start; } }
+
+.aw { display: grid; gap: 16px; }
+.aw header p { margin: 0; }
+.aw-tabelle { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.aw-tabelle th, .aw-tabelle td { padding: 8px 10px; border-bottom: 1px solid var(--linie); text-align: left; }
+.aw-tabelle thead th { font-size: .78rem; color: var(--text2); font-weight: 700; }
+.aw-tabelle .zahl { text-align: right; font-variant-numeric: tabular-nums; }
+.aw-warn { color: var(--rot); font-weight: 800; }
+.aw-balken { display: flex; align-items: center; gap: 8px; min-width: 160px; }
+.aw-balken > span { flex: 1; height: 8px; border-radius: 4px; background: var(--flaeche3); position: relative; overflow: hidden; }
+.aw-balken > span > span, .aw-balken > span { display: block; }
+.aw-balken span span { height: 100%; border-radius: 4px; background: var(--core); }
+.aw-balken span span.tief { background: var(--gelb); }
+.aw-balken b { font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
+.aw-faecher { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.aw-fach { padding: 12px 14px; border-radius: 12px; background: var(--flaeche2); display: grid; gap: 8px; }
+.aw-fach-kopf { display: grid; gap: 1px; }
+.aw-fach-kopf span { font-size: .8rem; color: var(--text2); }
+.aw-vert { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; height: 70px; align-items: end; }
+.aw-vert div { display: grid; grid-template-rows: 1fr auto; height: 100%; text-align: center; }
+.aw-vert div span { align-self: end; display: block; border-radius: 4px 4px 2px 2px; background: var(--core); min-height: 2px; }
+.aw-vert div.unter span { background: var(--rot); opacity: .75; }
+.aw-vert small { font-size: .7rem; color: var(--text2); }
+.aw-heat td { text-align: center; font-weight: 800; }
+.aw-n1 { background: var(--core-hell); } .aw-n2 { background: var(--gelb-hell); } .aw-n3, .aw-n4 { background: var(--rot-hell); color: var(--rot); }
+
+.na-bem { display: block; margin-top: 3px; }
+.na-mass { border: 1px solid var(--linie); border-radius: 12px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.na-mass legend { font-weight: 700; font-size: .88rem; padding: 0 4px; }
+.na-mass label { display: flex; gap: 6px; align-items: center; font-size: .92rem; }

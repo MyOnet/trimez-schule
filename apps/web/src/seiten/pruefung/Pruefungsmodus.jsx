@@ -140,7 +140,7 @@ function Schreiben({ d, vid, neuLaden }) {
   const weiter = async () => { await senden(); const n = pos + 1; setPos(n); api(`/api/versuche/${vid}/weiter`, { methode: "POST", daten: { position: n } }).catch(() => {}); window.scrollTo(0, 0); };
 
   return (
-    <div className="pm">
+    <div className={"pm" + (d.pruefung.ausgleich?.gross ? " pm-gross" : "")}>
       <header className="pm-leiste">
         <div className="pm-titel"><span className="wappen klein"><Marke /></span><div><b>{d.pruefung.titel}</b><span>{d.pruefung.fach} {d.pruefung.klasse}</span></div></div>
         {rest != null && <div className={"pm-zeit" + (rest < 5 * 60000 ? " knapp" : "")} role="timer" aria-live={rest < 60000 ? "assertive" : "off"} aria-label={`Noch ${min} Minuten`}>{String(min).padStart(2, "0")}:{String(sek).padStart(2, "0")}<small>verbleibend</small></div>}
@@ -152,6 +152,7 @@ function Schreiben({ d, vid, neuLaden }) {
           {e.seiten && e.seiten.length > 0 && <><button className="knopf klein-knopf" onClick={() => setHilfe(!hilfe)} aria-expanded={hilfe}>Erlaubte Seiten</button>
             {hilfe && <div className="pm-seiten" role="menu">{e.seiten.map((x) => <button key={x.url} role="menuitem" onClick={() => seiteOeffnen(x.url)}><b>{x.titel}</b><span>{x.url.replace(/^https:\/\//, "")}</span></button>)}</div>}</>}
         </div>}
+        {d.pruefung.ausgleich?.zeit_min > 0 && <span className="pm-ausgleich" title="Nachteilsausgleich: mehr Zeit ist in der Uhr schon eingerechnet">+{d.pruefung.ausgleich.zeit_min} Min.</span>}
         {LU && <span className="pm-lu" title={`Lernumgebung ${LU.version}`}>gesperrt</span>}
         <button className="knopf haupt-knopf" onClick={() => { senden(); setAbgeben(true); }}>Abgeben</button>
       </header>
@@ -167,7 +168,7 @@ function Schreiben({ d, vid, neuLaden }) {
           <span className="pm-navi-zahl">{beantwortet} von {aufgaben.length}</span>
         </nav>}
         <main className="pm-blatt">
-          <Pruefungsblatt p={{ ...d.pruefung, einstellungen: { ...d.pruefung.einstellungen, mischen: false } }} teile={sichtbar} alleTeile={d.teile} antworten={antworten} setAntwort={setAntwort} schluessel={vid}
+          <Pruefungsblatt p={{ ...d.pruefung, einstellungen: { ...d.pruefung.einstellungen, mischen: false } }} teile={sichtbar} alleTeile={d.teile} antworten={antworten} setAntwort={setAntwort} schluessel={vid} vorlesen={!!d.pruefung.ausgleich?.vorlesen}
             kopf={einzeln ? <p className="leise klein" style={{ marginTop: 12 }}>Aufgabe {Math.min(pos + 1, aufgaben.length)} von {aufgaben.length}. Zurückblättern ist bei dieser Prüfung nicht möglich.</p> : null} />
           {einzeln && <div className="reihe" style={{ justifyContent: "flex-end", maxWidth: 860, margin: "18px auto" }}>
             {pos < aufgaben.length - 1 ? <button className="knopf haupt-knopf" onClick={() => { if (confirm("Zur nächsten Aufgabe? Sie können danach nicht mehr zurück.")) weiter(); }}>Nächste Aufgabe</button>
