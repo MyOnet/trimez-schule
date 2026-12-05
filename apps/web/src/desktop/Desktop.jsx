@@ -1,4 +1,4 @@
-// RESCOOL als eigener Desktop: Hintergrund, Menüleiste, Dock und echte Fenster.
+// RESCOOL als eigener Desktop: Landeskarte als Hintergrund, Menüleiste, Wegweiser zur nächsten Lektion, Dock und echte Fenster.
 // Jedes Fenster zeigt eine App der Plattform in einem eigenen Rahmen (iframe, Name «rescool-fenster-…»).
 // Die Seiten im Fenster melden ihre Adresse und öffnen Links zu anderen Apps in deren Fenster (siehe FensterBruecke in App.jsx).
 // Auf dem Handy: Startbildschirm mit App-Symbolen, jede App im Vollbild.
@@ -8,15 +8,16 @@ import { Symbol, Marke, initialen } from "../ui.jsx";
 import { TEXTE } from "@schule/shared";
 import { APPS, appIdVon, appsFuer, dockFuer } from "./apps.js";
 import { AppLogo } from "./logos.jsx";
+import { Karte, Wegweiser, useNacht } from "./Karte.jsx";
 import "./desktop.css";
 
 const OBEN = 38;           // Höhe der Menüleiste
 const DOCK = 96;           // Platz für das Dock
 const MIN_B = 440, MIN_H = 320;
-const HINTERGRUENDE = [
-  { id: "abend", name: "Abend am See" },
-  { id: "morgen", name: "Morgen" },
-  { id: "heft", name: "Karoheft" },
+const KARTEN = [
+  { id: "auto", name: "Wie das Gerät" },
+  { id: "tag", name: "Tag" },
+  { id: "nacht", name: "Nacht" },
 ];
 const HANDY = "(max-width: 760px)";
 
@@ -81,9 +82,12 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
   const dock = useMemo(() => { const d = dockFuer(apps); const o = apps.find((x) => x.onyx); return o ? [...d.slice(0, 2), o, ...d.slice(2, 8)] : d; }, [apps]);
   const starte = (a) => { if (a.onyx) { onyx.browser("").catch(() => {}); return; } oeffnen(a.id === "start" ? "/" : "/" + a.id, true); };
   const SP = `rescool-desktop:${ich.person.id}`;
-  const [hg, setHg] = useState(() => lesen(SP + ":hintergrund", "abend"));
-  useEffect(() => schreiben(SP + ":hintergrund", hg), [hg]);
-  const hell = hg !== "abend";
+  // Karte: wie das Gerät (hell/dunkel), immer Tag oder immer Nacht
+  const [hg, setHg] = useState(() => { const v = lesen(SP + ":karte", "auto"); return KARTEN.some((k) => k.id === v) ? v : "auto"; });
+  useEffect(() => schreiben(SP + ":karte", hg), [hg]);
+  const geraetNacht = useNacht();
+  const nacht = hg === "nacht" || (hg === "auto" && geraetNacht);
+  const hell = !nacht;
 
   // Fenster: Reihenfolge = Stapel (letztes liegt oben). lage: null | "max" | "l" | "r"
   const [st, setSt] = useState(() => {
@@ -98,11 +102,13 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
   const flaeche = useCallback(() => ({ b: innerWidth, h: innerHeight - OBEN }), []);
   const neuesFenster = (id, pfad, n) => {
     const a = APPS[id], f = flaeche();
-    const w = Math.min(a.gr[0], f.b - 48), h = Math.min(a.gr[1], f.h - DOCK - 24);
+    // Links bleiben Gruss und Wegweiser frei, solange das Fenster daneben gut Platz hat
+    const platz = f.b - 400 - 40;
+    const w = platz >= 640 ? Math.min(a.gr[0], platz) : Math.min(a.gr[0], f.b - 48), h = Math.min(a.gr[1], f.h - DOCK - 24);
     // Rechts beginnen, damit der Gruss links sichtbar bleibt; weitere Fenster leicht versetzt
     const versatz = (n % 6) * 32;
-    const rechts = f.b - w - 56 >= 380;
-    const x = rechts ? f.b - w - 56 - versatz : Math.round((f.b - w) / 2) - 40 + versatz;
+    const rechts = f.b - w - 40 >= 380;
+    const x = rechts ? f.b - w - 40 - versatz : Math.round((f.b - w) / 2) - 40 + versatz;
     return { id, pfad, start: pfad, nr: zaehler.current++, neu: true, lage: null, min: false,
       w, h, x: Math.max(16, x), y: Math.max(14, 24 + versatz) };
   };
@@ -184,11 +190,12 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
   const gruss = stunde < 11 ? "Guten Morgen" : stunde < 17 ? "Guten Tag" : "Guten Abend";
   const schule = ich.schule.name.replace(/ \(Testschule\)$/, "");
 
-  if (handy) return <Handy {...{ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz, hg, hell, gruss, schule, zahlen, abmelden, Lektion, setHg }} />;
+  const lehrt = ich.rollen.includes("lehrperson");
+  if (handy) return <Handy {...{ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz, hg, hell, nacht, gruss, schule, zahlen, abmelden, Lektion, setHg, lehrt }} />;
 
   return (
-    <div className={"desk wp-" + hg + (hell ? " hell" : " dunkel") + (zieht ? " zieht" : "")}>
-      <Hintergrund />
+    <div className={"desk" + (hell ? " hell" : " dunkel") + (zieht ? " zieht" : "")}>
+      <Karte nacht={nacht} />
       <Menueleiste {...{ ich, fokusWin, setStarter, menue, setMenue, glocke, oeffnen, abmelden, hg, setHg, Lektion, schule }} />
 
       <div className="desk-flaeche" onPointerDown={(e) => { if (e.target === e.currentTarget) setSt((s) => ({ ...s, fokus: null })); }}>
@@ -196,6 +203,7 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
           <p className="gruss-datum">{new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</p>
           <h1>{gruss}, {ich.person.vorname}.</h1>
           <p className="gruss-schule">{schule}</p>
+          <Wegweiser oeffnen={oeffnen} lehrt={lehrt} />
         </div>
         {st.wins.map((w, i) => <Fenster key={w.id + ":" + w.nr} w={w} z={10 + i} aktiv={st.fokus === w.id} app={apps.find((a) => a.id === w.id) || { id: w.id, ...APPS[w.id] }} kurz={kurz} {...props} />)}
         {vorschau && <div className="einrasten" style={{ left: vorschau.x, top: vorschau.y, width: vorschau.w, height: vorschau.h }} />}
@@ -206,23 +214,12 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
         {dock.map((a) => <DockKnopf key={a.id} app={a} laeuft={st.wins.some((w) => w.id === a.id)} zahl={zahlen[a.id]} onClick={() => starte(a)} />)}
         {st.wins.filter((w) => !dock.some((a) => a.id === w.id)).map((w) => { const a = apps.find((x) => x.id === w.id) || { id: w.id, ...APPS[w.id] }; return <DockKnopf key={w.id} app={a} laeuft zahl={zahlen[a.id]} onClick={() => vorne(w.id)} />; })}
         <span className="dock-trenner" />
-        <button className="dock-knopf alle" onClick={() => setStarter(true)} aria-label="Alle Apps"><span className="app-sym glas"><Zeichen.alle /></span><span className="dock-name">Alle Apps</span></button>
+        <button className="dock-knopf alle" onClick={() => setStarter(true)} aria-label="Alle Apps"><span className="app-sym alle-sym"><Zeichen.alle /></span><span className="dock-name">Alle Apps</span></button>
       </nav>
 
       {starter && <Starter apps={apps} zahlen={zahlen} onWahl={(a) => { setStarter(false); starte(a); }} onZu={() => setStarter(false)} hell={hell} />}
     </div>
   );
-}
-
-function Hintergrund() {
-  return <div className="wp" aria-hidden="true">
-    <svg className="wp-wellen" viewBox="0 0 1440 420" preserveAspectRatio="none">
-      <path className="w1" d="M0 190C180 150 330 210 520 180S860 110 1040 140 1320 200 1440 170V420H0z" />
-      <path className="w2" d="M0 260C220 230 360 280 560 255S920 200 1120 225 1340 270 1440 250V420H0z" />
-      <path className="w3" d="M0 330C200 310 420 345 640 325S1000 290 1200 310 1380 335 1440 325V420H0z" />
-    </svg>
-    <div className="wp-korn" />
-  </div>;
 }
 
 function Menueleiste({ ich, fokusWin, setStarter, menue, setMenue, glocke, oeffnen, abmelden, hg, setHg, Lektion, schule }) {
@@ -251,8 +248,8 @@ function Menueleiste({ ich, fokusWin, setStarter, menue, setMenue, glocke, oeffn
       <button className="ml-avatar" onClick={() => setMenue(!menue)} aria-expanded={menue} aria-label="Konto und Einstellungen">{initialen(ich.person)}</button>
       {menue && <div className="ml-menue" role="menu">
         <div className="ml-wer"><span className="ml-avatar gross" aria-hidden="true">{initialen(ich.person)}</span><div><b>{ich.person.vorname} {ich.person.nachname}</b><span>{ich.rollen.map((r) => TEXTE.rollen[r]).join(", ")}</span></div></div>
-        <p className="ml-titel">Hintergrund</p>
-        <div className="ml-hg">{HINTERGRUENDE.map((h) => <button key={h.id} role="menuitemradio" aria-checked={hg === h.id} className={"ml-hg-wahl wp-" + h.id} onClick={() => setHg(h.id)} title={h.name}><span className="wp-mini" /><span>{h.name}</span></button>)}</div>
+        <p className="ml-titel">Karte</p>
+        <div className="ml-hg" role="group" aria-label="Karte">{KARTEN.map((h) => <button key={h.id} role="menuitemradio" aria-checked={hg === h.id} className={"ml-hg-wahl karte-" + h.id} onClick={() => setHg(h.id)}><span className="wp-mini" aria-hidden="true" /><span>{h.name}</span></button>)}</div>
         <button role="menuitem" className="ml-eintrag" onClick={() => { setMenue(false); oeffnen("/konto", true); }}><Symbol.konto />Mein Konto</button>
         <button role="menuitem" className="ml-eintrag" onClick={abmelden}><Symbol.aus />Abmelden</button>
       </div>}
@@ -350,13 +347,13 @@ function Starter({ apps, zahlen, onWahl, onZu, hell }) {
 }
 
 /* ---------- Handy: Startbildschirm, jede App im Vollbild ---------- */
-function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz, hg, hell, gruss, schule, zahlen, abmelden, Lektion, setHg }) {
+function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz, hell, nacht, gruss, schule, zahlen, abmelden, Lektion, lehrt }) {
   const t = useUhr();
   const offen = st.wins.find((w) => w.id === st.fokus && !w.min);
   const unten = dock.slice(0, 4);
   const appVon = (id) => apps.find((a) => a.id === id) || { id, ...APPS[id] };
-  return <div className={"handy wp-" + hg + (hell ? " hell" : " dunkel")}>
-    <Hintergrund />
+  return <div className={"handy" + (hell ? " hell" : " dunkel")}>
+    <Karte nacht={nacht} />
     <div className="h-start" aria-hidden={!!offen} inert={offen ? "" : undefined}>
       <div className="h-kopf">
         <span>{schule}</span>
@@ -367,12 +364,13 @@ function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz,
         <span>{new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numeric", month: "long" }).format(t)}</span>
         <p>{gruss}, {ich.person.vorname}.</p>
       </div>
+      <div className="h-weg"><Wegweiser oeffnen={oeffnen} lehrt={lehrt} /></div>
       {Lektion && <div className="h-lektion"><Lektion oeffnen={oeffnen} /></div>}
       <div className="h-raster">
         {apps.filter((a) => !unten.some((u) => u.id === a.id)).map((a) => <button key={a.id} className="h-app" onClick={() => starte(a)}>
           <span className="st-sym"><AppSymbol app={a} gross />{zahlen[a.id] > 0 && <span className="app-zahl">{zahlen[a.id]}</span>}</span><span>{a.titel}</span>
         </button>)}
-        <button className="h-app" onClick={abmelden}><span className="st-sym"><span className="app-sym gross glas"><Symbol.aus /></span></span><span>Abmelden</span></button>
+        <button className="h-app" onClick={abmelden}><span className="st-sym"><span className="app-sym gross alle-sym"><Symbol.aus /></span></span><span>Abmelden</span></button>
       </div>
       <nav className="h-dock" aria-label="Dock">
         {unten.map((a) => <button key={a.id} className="h-app" onClick={() => starte(a)} aria-label={a.titel}>
