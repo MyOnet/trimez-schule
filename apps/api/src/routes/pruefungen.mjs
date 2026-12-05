@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
-import { pruefe, darf, teilEntwurf, suchText, TYPEN } from "@schule/shared";
+import { pruefe, darf, teilEntwurf, suchText, TYPEN, gesamtPunkte, poolWarnungen } from "@schule/shared";
 import { speicher, neuerKey } from "../material/speicher.mjs";
 import { dateiart, sauberName, inhaltPasst, MAX_GROESSE } from "../material/dateien.mjs";
 import { textAusDatei, mitRegeln, mitKi, kiVerfuegbar } from "../pruefung/umwandeln.mjs";
@@ -20,7 +20,7 @@ async function pruefungLaden(q, ctx, pid) {
   return p;
 }
 async function teileLaden(q, pid) {
-  const rows = await q("SELECT id, nr, typ, inhalt, loesung, punkte, aufgabe_id FROM pruefung_teil WHERE pruefung_id = $1 ORDER BY nr", [pid]);
+  const rows = await q("SELECT id, nr, typ, inhalt, loesung, punkte, aufgabe_id, pool FROM pruefung_teil WHERE pruefung_id = $1 ORDER BY nr", [pid]);
   return rows.map((r) => { let f = null; try { f = teilEntwurf(r).fehler; } catch (e) { f = e.message; } return { ...r, fehler: f }; });
 }
 // Erlaubte Seiten während der Prüfung: nur https, höchstens 20
@@ -41,12 +41,12 @@ async function statusPruefen(q, pid) {
   const teile = await teileLaden(q, pid);
   if (teile.some((t) => t.fehler)) await q("UPDATE pruefung SET status = 'entwurf' WHERE id = $1 AND status = 'bereit'", [pid]);
 }
-async function teilEinfuegen(q, pid, teil, nach = null, aufgabeId = null) {
+async function teilEinfuegen(q, pid, teil, nach = null, aufgabeId = null, pool = "") {
   const [{ max }] = await q("SELECT coalesce(max(nr), 0) AS max FROM pruefung_teil WHERE pruefung_id = $1", [pid]);
   let nr = max + 1;
   if (nach != null && nach < max) { await q("UPDATE pruefung_teil SET nr = nr + 1 WHERE pruefung_id = $1 AND nr > $2", [pid, nach]); nr = nach + 1; }
-  const [t] = await q("INSERT INTO pruefung_teil (pruefung_id, nr, typ, inhalt, loesung, punkte, aufgabe_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, nr, typ, inhalt, loesung, punkte, aufgabe_id",
-    [pid, nr, teil.typ, teil.inhalt, teil.loesung, teil.punkte, aufgabeId]);
+  const [t] = await q("INSERT INTO pruefung_teil (pruefung_id, nr, typ, inhalt, loesung, punkte, aufgabe_id, pool) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, nr, typ, inhalt, loesung, punkte, aufgabe_id, pool",
+    [pid, nr, teil.typ, teil.inhalt, teil.loesung, teil.punkte, aufgabeId, teil.typ === "abschnitt" ? "" : String(pool || "").trim().slice(0, 40)]);
   return t;
 }
 
@@ -83,7 +83,7 @@ export default async function (app) {
     const teile = await teileLaden(q, p.id);
     const schluessel = await q("SELECT id, name, art, parameter, rundung FROM notenschluessel WHERE besitzer_id IS NULL OR besitzer_id = $1 OR geteilt = 'schule' ORDER BY name", [req.ctx.personId]);
     const [s] = await q("SELECT einstellungen FROM schule");
-    return { ...p, teile, punkte: summe(teile), schluessel, ki: kiVerfuegbar(s.einstellungen) };
+    return { ...p, teile, punkte: gesamtPunkte(teile, p.einstellungen), warnungen: poolWarnungen(teile), schluessel, ki: kiVerfuegbar(s.einstellungen) };
   }));
 
   app.put("/api/pruefungen/:id", geschuetzt(async (req, res, q) => {
@@ -99,7 +99,10 @@ export default async function (app) {
       ...(b.einstellungen.modus !== undefined ? { modus: b.einstellungen.modus === "lernumgebung" ? "lernumgebung" : "browser" } : {}),
       ...(b.einstellungen.rechner !== undefined ? { rechner: !!b.einstellungen.rechner } : {}),
       ...(b.einstellungen.notizbuch !== undefined ? { notizbuch: !!b.einstellungen.notizbuch } : {}),
-      ...(b.einstellungen.seiten !== undefined ? { seiten: seitenLesen(b.einstellungen.seiten) } : {}) } : p.einstellungen;
+      ...(b.einstellungen.seiten !== undefined ? { seiten: seitenLesen(b.einstellungen.seiten) } : {}),
+      ...(b.einstellungen.aufgaben_mischen !== undefined ? { aufgaben_mischen: !!b.einstellungen.aufgaben_mischen } : {}),
+      ...(b.einstellungen.anonym !== undefined ? { anonym: !!b.einstellungen.anonym } : {}),
+      ...(b.einstellungen.pools !== undefined ? { pools: Object.fromEntries(Object.entries(b.einstellungen.pools || {}).slice(0, 30).map(([k, v]) => [text(k, 40), Math.max(1, Math.min(50, Math.round(Number(v)) || 1))]).filter(([k]) => k)) } : {}) } : p.einstellungen;
     const schl = b.notenschluessel_id !== undefined ? (b.notenschluessel_id ? id(b.notenschluessel_id) : null) : p.notenschluessel_id;
     let status = p.status;
     if (b.status === "bereit" && p.status !== "bereit") {
@@ -132,7 +135,8 @@ export default async function (app) {
     pruefe(req.ctx, "pruefung.verwalten", { unterrichtId: uid });
     const [n] = await q(`INSERT INTO pruefung (unterricht_id, erstellt_von, titel, datum, dauer_min, einstellungen, notenschluessel_id, quelle)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [uid, req.ctx.personId, text(req.body.titel, 160) || p.titel, p.datum, p.dauer_min, p.einstellungen, p.notenschluessel_id, p.quelle]);
-    await q(`INSERT INTO pruefung_teil (pruefung_id, nr, typ, inhalt, loesung, punkte, aufgabe_id) SELECT $1, nr, typ, inhalt, loesung, punkte, aufgabe_id FROM pruefung_teil WHERE pruefung_id = $2`, [n.id, p.id]);
+    await q(`INSERT INTO pruefung_teil (pruefung_id, nr, typ, inhalt, loesung, punkte, aufgabe_id, pool) SELECT $1, nr, typ, inhalt, loesung, punkte, aufgabe_id, pool FROM pruefung_teil WHERE pruefung_id = $2`, [n.id, p.id]);
+    await q(`UPDATE pruefung SET einstellungen = einstellungen - 'anonym_aufgedeckt' WHERE id = $1`, [n.id]);
     await protokolliere(q, req, "pruefung.kopiert", "pruefung", n.id, { von: p.id });
     return n;
   }));
@@ -141,7 +145,7 @@ export default async function (app) {
   app.post("/api/pruefungen/:id/teile", geschuetzt(async (req, res, q) => {
     const p = offenFuerAenderung(await pruefungLaden(q, req.ctx, req.params.id)), b = req.body || {};
     const { teil, fehler: f } = teilEntwurf(b.teil);
-    const t = await teilEinfuegen(q, p.id, teil, b.nach_nr != null ? Number(b.nach_nr) : null);
+    const t = await teilEinfuegen(q, p.id, teil, b.nach_nr != null ? Number(b.nach_nr) : null, null, b.pool);
     await statusPruefen(q, p.id); await beruehrt(q, p.id);
     return { ...t, fehler: f };
   }));
@@ -154,7 +158,8 @@ export default async function (app) {
   app.put("/api/teile/:id", geschuetzt(async (req, res, q) => {
     const t0 = await teilMitRecht(q, req.ctx, req.params.id);
     const { teil, fehler: f } = teilEntwurf(req.body && req.body.teil);
-    const [t] = await q("UPDATE pruefung_teil SET typ=$1, inhalt=$2, loesung=$3, punkte=$4 WHERE id=$5 RETURNING id, nr, typ, inhalt, loesung, punkte, aufgabe_id", [teil.typ, teil.inhalt, teil.loesung, teil.punkte, t0.id]);
+    const pool = req.body.pool === undefined ? undefined : teil.typ === "abschnitt" ? "" : String(req.body.pool || "").trim().slice(0, 40);
+    const [t] = await q("UPDATE pruefung_teil SET typ=$1, inhalt=$2, loesung=$3, punkte=$4, pool = coalesce($6, pool) WHERE id=$5 RETURNING id, nr, typ, inhalt, loesung, punkte, aufgabe_id, pool", [teil.typ, teil.inhalt, teil.loesung, teil.punkte, t0.id, pool ?? null]);
     await statusPruefen(q, t0.pruefung_id); await beruehrt(q, t0.pruefung_id);
     return { ...t, fehler: f };
   }));
@@ -221,11 +226,15 @@ export default async function (app) {
   app.post("/api/pruefungen/:id/aus-bank", geschuetzt(async (req, res, q) => {
     const p = offenFuerAenderung(await pruefungLaden(q, req.ctx, req.params.id));
     const ids = (Array.isArray(req.body && req.body.aufgabe_ids) ? req.body.aufgabe_ids : []).map(id).slice(0, 100);
+    // Als Pool: die gewählten Aufgaben werden Varianten; jede Person bekommt «ziehen» davon
+    const pool = text(req.body.pool, 40);
+    if (pool && req.body.ziehen) await q(`UPDATE pruefung SET einstellungen = jsonb_set(einstellungen, '{pools}', coalesce(einstellungen->'pools', '{}'::jsonb) || jsonb_build_object($1::text, $2::int)) WHERE id = $3`,
+      [pool, Math.max(1, Math.min(ids.length || 1, Math.round(Number(req.body.ziehen)) || 1)), p.id]);
     const neu = [];
     for (const aid of ids) {
       const [a] = await q("SELECT * FROM aufgabe WHERE id = $1", [aid]);
       if (!a || !darf(req.ctx, "aufgabe.lesen", { besitzerId: a.besitzer_id, geteilt: a.geteilt, fachId: a.fach_id })) fehler(404, "Aufgabe nicht gefunden.");
-      neu.push(await teilEinfuegen(q, p.id, a, null, a.id));
+      neu.push(await teilEinfuegen(q, p.id, a, null, a.id, pool));
     }
     await beruehrt(q, p.id);
     return { ok: true, anzahl: neu.length };

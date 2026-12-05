@@ -79,7 +79,7 @@ async function dateiLesen(req) {
   }
   return { felder, datei };
 }
-async function dateiAblegen(q, req, mid, nr, datei) {
+export async function dateiAblegen(q, req, mid, nr, datei) {
   const a = dateiart(datei.name);
   if (!a) fehler(415, "Diese Dateiart ist nicht erlaubt. Erlaubt sind z. B. PDF, Word, PowerPoint, Excel, Bilder, Audio und Video.", "datei");
   if (!datei.buf.length) fehler(400, "Die Datei ist leer.", "datei");

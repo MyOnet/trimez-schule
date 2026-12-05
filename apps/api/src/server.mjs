@@ -68,6 +68,10 @@ export async function bauen({ log = false } = {}) {
   await app.register((await import("./routes/push.mjs")).default);
   await app.register((await import("./routes/sprechstunden.mjs")).default);
   await app.register((await import("./routes/semesterplan.mjs")).default);
+  await app.register((await import("./routes/einstieg.mjs")).default);
+  await app.register((await import("./routes/ausgleich.mjs")).default);
+  await app.register((await import("./routes/auswertungen.mjs")).default);
+  await app.register((await import("./routes/lehrmittel.mjs")).default);
 
   // Oberfläche (gebaut mit Vite) ausliefern; alle anderen Pfade → index.html
   const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../web/dist");

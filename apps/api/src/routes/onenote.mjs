@@ -12,7 +12,9 @@ import { sauberName } from "../material/dateien.mjs";
 
 const PUBLIC = () => (process.env.PUBLIC_URL || "http://localhost:5180").replace(/\/$/, "");
 const RUECKRUF = () => `${PUBLIC()}/api/onenote/rueckruf`;
+// Notizen lesen (OneNote-Import) und auf Wunsch Dateien lesen (OneDrive als Material). Eine Verbindung für beides.
 const SCOPE = "offline_access Notes.Read";
+const SCOPE_DATEIEN = "offline_access Notes.Read Files.Read";
 const GRAPH = "https://graph.microsoft.com/";
 
 // sitzung → { access, refresh, ablauf, tenant }
@@ -40,6 +42,17 @@ async function zugriff(req) {
   Object.assign(s, { access: t.access_token, refresh: t.refresh_token || s.refresh, ablauf: Date.now() + (t.expires_in || 3600) * 1000 });
   return s.access;
 }
+/** Ist die Sitzung mit Microsoft verbunden (optional: mit Zugriff auf Dateien)? */
+export const graphVerbunden = (req, dateien = false) => {
+  if (TEST) return true;
+  const s = schluessel.get(req.sitzung.tokenHash);
+  return !!s && (!dateien || /Files\.Read/i.test(s.scope || ""));
+};
+export async function graphHolen(req, url, testAntwortFn) {
+  if (!String(url).startsWith(GRAPH)) fehler(400, "Nur Adressen von Microsoft Graph sind erlaubt.");
+  if (TEST) return (testAntwortFn || testAntwort)(url);
+  return fetch(url, { headers: { authorization: `Bearer ${await zugriff(req)}` } });
+}
 async function holen(req, url) {
   if (!String(url).startsWith(GRAPH)) fehler(400, "Nur Adressen von Microsoft Graph sind erlaubt.");
   if (TEST) return testAntwort(url);
@@ -60,9 +73,10 @@ export default async function (app) {
     const [s] = await q("SELECT ms_tenant FROM schule");
     if (!s.ms_tenant || !process.env.MS_CLIENT_ID) fehler(400, "Microsoft 365 ist für diese Schule noch nicht verbunden. Bitte wenden Sie sich an die Administration.");
     const c = await client(s.ms_tenant);
-    const st = { state: zufall(16), verifier: generators.codeVerifier(), tenant: s.ms_tenant, zurueck };
+    const dateien = req.query.umfang === "dateien";
+    const st = { state: zufall(16), verifier: generators.codeVerifier(), tenant: s.ms_tenant, zurueck, dateien };
     res.setCookie("tzn", Buffer.from(JSON.stringify(st)).toString("base64url"), { path: "/api/onenote", httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, signed: true });
-    return res.redirect(c.authorizationUrl({ scope: SCOPE, state: st.state, code_challenge: generators.codeChallenge(st.verifier), code_challenge_method: "S256", login_hint: req.ctx.person.email || undefined }));
+    return res.redirect(c.authorizationUrl({ scope: dateien ? SCOPE_DATEIEN : SCOPE, state: st.state, code_challenge: generators.codeChallenge(st.verifier), code_challenge_method: "S256", login_hint: req.ctx.person.email || undefined }));
   }));
 
   app.get("/api/onenote/rueckruf", geschuetzt(async (req, res, q) => {
@@ -73,9 +87,9 @@ export default async function (app) {
     if (req.query.error) return res.redirect(st.zurueck + (st.zurueck.includes("?") ? "&" : "?") + "onenote=fehler");
     const c = await client(st.tenant);
     const t = await c.oauthCallback(RUECKRUF(), c.callbackParams(req.raw), { state: st.state, code_verifier: st.verifier });
-    schluessel.set(req.sitzung.tokenHash, { access: t.access_token, refresh: t.refresh_token, ablauf: Date.now() + (t.expires_in || 3600) * 1000, tenant: st.tenant, weg: Date.now() + 3600e3 });
+    schluessel.set(req.sitzung.tokenHash, { access: t.access_token, refresh: t.refresh_token, ablauf: Date.now() + (t.expires_in || 3600) * 1000, tenant: st.tenant, weg: Date.now() + 3600e3, scope: t.scope || (st.dateien ? SCOPE_DATEIEN : SCOPE) });
     await protokolliere(q, req, "onenote.verbunden", "person", req.ctx.personId);
-    return res.redirect(st.zurueck + (st.zurueck.includes("?") ? "&" : "?") + "onenote=1");
+    return res.redirect(st.zurueck + (st.zurueck.includes("?") ? "&" : "?") + (st.dateien ? "onedrive=1" : "onenote=1"));
   }));
 
   app.post("/api/onenote/trennen", geschuetzt(async (req) => { schluessel.delete(req.sitzung.tokenHash); return { ok: true }; }));

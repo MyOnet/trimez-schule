@@ -8,7 +8,8 @@ import crypto from "node:crypto";
 import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
-import { darf, fuerSchueler, bewerten, punkteZuNote, auswerten } from "@schule/shared";
+import { darf, fuerSchueler, bewerten, punkteZuNote, auswerten, teileFuerVersuch, gesamtPunkte, rasterPunkte } from "@schule/shared";
+import { ausgleichFuer, zuschlagMinuten } from "./ausgleich.mjs";
 import { konfigWert, DOWNLOAD } from "../lernumgebung.mjs";
 
 const id = (x) => (/^[0-9a-f-]{36}$/.test(String(x || "")) ? x : fehler(400, "Ungültige Kennung."));
@@ -24,7 +25,9 @@ async function pruefungFuerLp(q, ctx, pid) {
   if (!p || !darf(ctx, "pruefung.verwalten", { unterrichtId: p.unterricht_id })) fehler(404, "Prüfung nicht gefunden.");
   return p;
 }
-const teileVon = (q, pid) => q("SELECT id, nr, typ, inhalt, loesung, punkte FROM pruefung_teil WHERE pruefung_id = $1 ORDER BY nr", [pid]);
+const teileVon = (q, pid) => q("SELECT id, nr, typ, inhalt, loesung, punkte, pool FROM pruefung_teil WHERE pruefung_id = $1 ORDER BY nr", [pid]);
+// Teile, die diese Person bekommt (Pools, gemischte Reihenfolge)
+const teileVonVersuch = async (q, p, v) => teileFuerVersuch(await teileVon(q, p.id), p.einstellungen, v.id);
 export const schuelerVon = (q, uid) => q(`SELECT p.id, p.vorname, p.nachname FROM person p WHERE p.status = 'aktiv' AND p.id IN (
     SELECT us.person_id FROM unterricht_schueler us WHERE us.unterricht_id = $1
     UNION SELECT ks.person_id FROM klasse_schueler ks JOIN unterricht u ON u.klasse_id = ks.klasse_id AND u.gruppe = '' WHERE u.id = $1 AND (ks.bis IS NULL OR ks.bis >= current_date))
@@ -88,9 +91,10 @@ async function luSperre(q, req, res, p, v) {
   res.status(403).send({ fehler: grund, feld: "lernumgebung", download: DOWNLOAD });
   return true;
 }
-const metaFuerSchueler = (p) => ({ id: p.id, titel: p.titel, fach: p.fach, klasse: p.klasse, datum: p.datum, dauer_min: p.dauer_min, status: p.status,
+const metaFuerSchueler = (p, v) => ({ id: p.id, titel: p.titel, fach: p.fach, klasse: p.klasse, datum: p.datum, dauer_min: p.dauer_min, status: p.status,
+  ausgleich: v && v.ausgleich ? { zeit_min: v.zuschlag_min, gross: !!v.ausgleich.gross, vorlesen: !!v.ausgleich.vorlesen, rechner: !!v.ausgleich.rechner, pausen: !!v.ausgleich.pausen } : null,
   einstellungen: { hinweise: p.einstellungen.hinweise, hilfsmittel: p.einstellungen.hilfsmittel, rueckwaerts: p.einstellungen.rueckwaerts !== false,
-    rechner: !!p.einstellungen.rechner, notizbuch: !!p.einstellungen.notizbuch, unterricht_id: p.unterricht_id, seiten: p.einstellungen.seiten || [], modus: p.einstellungen.modus === "lernumgebung" ? "lernumgebung" : "browser" } });
+    rechner: !!p.einstellungen.rechner || !!(v && v.ausgleich && v.ausgleich.rechner), notizbuch: !!p.einstellungen.notizbuch, unterricht_id: p.unterricht_id, seiten: p.einstellungen.seiten || [], modus: p.einstellungen.modus === "lernumgebung" ? "lernumgebung" : "browser" } });
 const quittung = (v, n) => ({ abgegeben_am: v.abgegeben_am, abgabe_art: v.abgabe_art, hash: v.abgabe_hash, beantwortet: beantwortet(v), aufgaben: n });
 
 // Reihenfolge nicht verändert = die angezeigte (gemischte) Reihenfolge gilt als Antwort, wie auf dem Bildschirm
@@ -100,20 +104,22 @@ function mitStandard(teile, v) {
   return a;
 }
 // Punkte pro Teil: Korrektur der Lehrperson, sonst automatisch
-function ergebnisse(teile, v0, korr) {
+function ergebnisse(alle, v0, korr, einstellungen = {}) {
+  const teile = teileFuerVersuch(alle, einstellungen, v0.id);
   const v = { ...v0, antworten: mitStandard(teile, v0) };
   const out = {}; let total = 0, offen = 0;
+  const moeglich = r2(teile.reduce((a, t) => a + Number(t.punkte), 0));
   for (const t of teile) {
     if (t.typ === "abschnitt") continue;
     const auto = bewerten(t, (v.antworten || {})[t.id]);
     const k = korr.find((x) => x.versuch_id === v.id && x.teil_id === t.id);
     const punkte = k && k.punkte != null ? Number(k.punkte) : auto.punkte;
     const manuell = !!(k && k.punkte != null);
-    out[t.id] = { punkte, auto: auto.punkte, automatisch: auto.automatisch, manuell, kommentar: k ? k.kommentar : "", offen: punkte == null || (!auto.automatisch && !manuell) };
+    out[t.id] = { punkte, auto: auto.punkte, automatisch: auto.automatisch, manuell, kommentar: k ? k.kommentar : "", raster: k ? k.raster : null, offen: punkte == null || (!auto.automatisch && !manuell) };
     if (out[t.id].offen) offen++;
     if (punkte != null) total += punkte;
   }
-  return { teile: out, punkte: r2(total), offen };
+  return { teile: out, punkte: r2(total), offen, moeglich, reihenfolge: teile.map((t) => t.id) };
 }
 
 export default async function (app) {
@@ -134,14 +140,16 @@ export default async function (app) {
   }));
   app.get("/api/pruefungen/:id/aufsicht", geschuetzt(async (req, res, q) => {
     const p = await pruefungFuerLp(q, req.ctx, req.params.id);
-    const teile = await teileVon(q, p.id); const aufgaben = teile.filter((t) => t.typ !== "abschnitt").length;
+    const teile = await teileVon(q, p.id); const aufgaben = teileFuerVersuch(teile, p.einstellungen, "").filter((t) => t.typ !== "abschnitt").length;
+    const ausgleich = new Map((await q(`SELECT a.person_id, a.zeit_prozent, a.rechner, a.gross, a.vorlesen, a.pausen, a.ruhig FROM nachteilsausgleich a
+      WHERE (a.gueltig_bis IS NULL OR a.gueltig_bis >= current_date) AND (a.zeit_prozent > 0 OR a.rechner OR a.gross OR a.vorlesen OR a.pausen OR a.ruhig)`)).map((a) => [a.person_id, a]));
     let versuche = await q("SELECT * FROM versuch WHERE pruefung_id = $1", [p.id]);
     versuche = await Promise.all(versuche.map((v) => zeitPruefen(q, p, v)));
     const warn = await q(`SELECT w.versuch_id, count(*)::int AS n, max(w.zeit) AS zuletzt, (array_agg(w.art ORDER BY w.zeit DESC))[1] AS art
       FROM versuch_warnung w JOIN versuch v ON v.id = w.versuch_id WHERE v.pruefung_id = $1 GROUP BY w.versuch_id`, [p.id]);
     const schueler = (await schuelerVon(q, p.unterricht_id)).map((s) => {
       const v = versuche.find((x) => x.schueler_id === s.id), w = v && warn.find((x) => x.versuch_id === v.id);
-      return { ...s, versuch: v ? { id: v.id, status: v.status, modus: v.modus, plattform: v.plattform, app_version: v.app_version, gestartet_am: v.gestartet_am, abgegeben_am: v.abgegeben_am, abgabe_art: v.abgabe_art, zuschlag_min: v.zuschlag_min,
+      return { ...s, ausgleich: ausgleich.get(s.id) || null, versuch: v ? { id: v.id, status: v.status, modus: v.modus, plattform: v.plattform, app_version: v.app_version, gestartet_am: v.gestartet_am, abgegeben_am: v.abgegeben_am, abgabe_art: v.abgabe_art, zuschlag_min: v.zuschlag_min,
         beantwortet: beantwortet(v), letzte_aktivitaet: v.letzte_aktivitaet, endet_am: endetAm(p, v),
         offline_seit: v.status === "laeuft" && v.gesehen_am && Date.now() - new Date(v.gesehen_am).getTime() > 30000 ? v.gesehen_am : null, warnungen: w ? w.n : 0, warnung_art: w ? w.art : null, warnung_zuletzt: w ? w.zuletzt : null } : null };
     });
@@ -233,20 +241,24 @@ export default async function (app) {
     const gesperrt = await luSperre(q, req, res, p, v); if (gesperrt) return res;
     const lu = req.lu && req.lu.gueltig ? req.lu : null;
     if (v) await q("INSERT INTO versuch_warnung (versuch_id, art, detail) VALUES ($1, 'neu_geladen', 'erneut mit Code begonnen')", [v.id]);
-    else [v] = await q("INSERT INTO versuch (pruefung_id, schueler_id, modus, geraet_id, plattform, app_version) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
-      [p.id, req.ctx.personId, lu && lu.gesperrt ? "gesperrt" : "browser", lu ? lu.geraet : null, lu ? lu.plattform : null, lu ? lu.version : null]);
+    else {
+      // Nachteilsausgleich: Zeitzuschlag und Massnahmen gelten von selbst
+      const a = await ausgleichFuer(q, req.ctx.personId);
+      [v] = await q("INSERT INTO versuch (pruefung_id, schueler_id, modus, geraet_id, plattform, app_version, zuschlag_min, ausgleich) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+        [p.id, req.ctx.personId, lu && lu.gesperrt ? "gesperrt" : "browser", lu ? lu.geraet : null, lu ? lu.plattform : null, lu ? lu.version : null, zuschlagMinuten(a, p.dauer_min), a]);
+    }
     await protokolliere(q, req, "versuch.begonnen", "versuch", v.id);
     return { versuch_id: v.id };
   }));
   app.get("/api/versuche/:id", geschuetzt(async (req, res, q) => {
     const { v, p } = await versuchFuerSchueler(q, req.ctx, req.params.id);
-    const teile = await teileVon(q, p.id);
+    const teile = await teileVonVersuch(q, p, v);
     // Gerät meldet sich (alle 10 s): Grundlage für «offline seit …» in der Aufsicht und für die Nachlieferung
     if (v.status === "laeuft") await q("UPDATE versuch SET gesehen_am = now() WHERE id = $1", [v.id]);
-    if (v.status === "abgegeben") return { status: "abgegeben", nachlieferung: nachlieferungErlaubt(p, v), pruefung: metaFuerSchueler(p), quittung: quittung(v, teile.filter((t) => t.typ !== "abschnitt").length) };
+    if (v.status === "abgegeben") return { status: "abgegeben", nachlieferung: nachlieferungErlaubt(p, v), pruefung: metaFuerSchueler(p, v), quittung: quittung(v, teile.filter((t) => t.typ !== "abschnitt").length) };
     const gesperrt = await luSperre(q, req, res, p, v); if (gesperrt) return res;
     const k = luKonfig(p);
-    return { status: v.status, pruefung: metaFuerSchueler(p), teile: teile.map((t) => fuerSchueler(t, v.id, { optionenMischen: !!p.einstellungen.mischen })),
+    return { status: v.status, pruefung: metaFuerSchueler(p, v), teile: teile.map((t) => fuerSchueler(t, v.id, { optionenMischen: !!p.einstellungen.mischen })),
       antworten: v.antworten, seq: v.seq, position: v.position, endet_am: endetAm(p, v), jetzt: new Date(), lernumgebung: { pflicht: brauchtLu(p, v), konfig: k, konfig_wert: konfigWert(k) } };
   }));
   app.post("/api/versuche/:id/antworten", geschuetzt(async (req, res, q) => {
@@ -254,7 +266,7 @@ export default async function (app) {
     if (v.status !== "laeuft" && nachlieferungErlaubt(p, v)) {
       // Nachlieferung nach einem Ausfall: nur Einträge mit Gerätezeit vor dem Ende (plus Kulanz)
       const ende = endetAm(p, v).getTime() + KULANZ_MS;
-      const teile = await teileVon(q, p.id); const aufgaben = teile.filter((t) => t.typ !== "abschnitt");
+      const teile = await teileVonVersuch(q, p, v); const aufgaben = teile.filter((t) => t.typ !== "abschnitt");
       const eintraege = (Array.isArray(req.body && req.body.eintraege) ? req.body.eintraege : []).slice(0, 200).sort((a, b) => a.seq - b.seq);
       let seq = v.seq, n = 0; const antworten = { ...v.antworten };
       for (const e of eintraege) {
@@ -276,7 +288,7 @@ export default async function (app) {
     const gesperrt = await luSperre(q, req, res, p, v); if (gesperrt) return res;
     // Die App muss die aktuelle Konfiguration durchsetzen (z. B. nachdem die Lehrperson eine Seite erlaubt hat)
     if (brauchtLu(p, v) && req.lu.konfig !== konfigWert(luKonfig(p))) return res.status(409).send({ fehler: "Die Einstellungen der Prüfung haben sich geändert.", feld: "konfig", konfig_neu: true });
-    const teile = await teileVon(q, p.id); const aufgaben = teile.filter((t) => t.typ !== "abschnitt");
+    const teile = await teileVonVersuch(q, p, v); const aufgaben = teile.filter((t) => t.typ !== "abschnitt");
     const eintraege = (Array.isArray(req.body && req.body.eintraege) ? req.body.eintraege : []).slice(0, 200).sort((a, b) => a.seq - b.seq);
     let seq = v.seq; const antworten = { ...v.antworten };
     for (const e of eintraege) {
@@ -312,19 +324,19 @@ export default async function (app) {
     if (v0.status === "laeuft") { const gesperrt = await luSperre(q, req, res, p, v0); if (gesperrt) return res; }
     const v = v0.status === "laeuft" ? await abgeben(q, v0, "selbst") : v0;
     await protokolliere(q, req, "versuch.abgegeben", "versuch", v.id, null, { hash: v.abgabe_hash });
-    const n = (await teileVon(q, p.id)).filter((t) => t.typ !== "abschnitt").length;
+    const n = (await teileVonVersuch(q, p, v)).filter((t) => t.typ !== "abschnitt").length;
     return quittung(v, n);
   }));
   // Ergebnis: erst, wenn die Lehrperson die Korrektur zurückgegeben hat
   app.get("/api/versuche/:id/ergebnis", geschuetzt(async (req, res, q) => {
     const { v, p } = await versuchFuerSchueler(q, req.ctx, req.params.id);
     if (p.status !== "zurueckgegeben") fehler(404, "Die Korrektur ist noch nicht zurückgegeben.");
-    const teile = await teileVon(q, p.id);
+    const teile = await teileVonVersuch(q, p, v);
     const korr = await q("SELECT * FROM korrektur WHERE versuch_id = $1", [v.id]);
-    const e = ergebnisse(teile, v, korr);
-    const total = r2(teile.reduce((a, t) => a + Number(t.punkte), 0));
+    const e = ergebnisse(await teileVon(q, p.id), v, korr, p.einstellungen);
+    const total = e.moeglich;
     const [s] = p.notenschluessel_id ? await q("SELECT art, parameter, rundung FROM notenschluessel WHERE id = $1", [p.notenschluessel_id]) : [null];
-    return { pruefung: { ...metaFuerSchueler(p), einstellungen: p.einstellungen }, teile, antworten: mitStandard(teile, v), ergebnis: e, total,
+    return { pruefung: { ...metaFuerSchueler(p, v), einstellungen: p.einstellungen }, teile, antworten: mitStandard(teile, v), ergebnis: e, total,
       note: s && total ? punkteZuNote(e.punkte, total, s) : null, quittung: quittung(v, teile.filter((t) => t.typ !== "abschnitt").length) };
   }));
 
@@ -333,14 +345,14 @@ export default async function (app) {
     const teile = await teileVon(q, p.id);
     const versuche = await q("SELECT * FROM versuch WHERE pruefung_id = $1", [p.id]);
     const korr = versuche.length ? await q("SELECT * FROM korrektur WHERE versuch_id = ANY($1)", [versuche.map((v) => v.id)]) : [];
-    const total = r2(teile.reduce((a, t) => a + Number(t.punkte), 0));
+    const total = gesamtPunkte(teile, p.einstellungen);
     const [s] = p.notenschluessel_id ? await q("SELECT id, name, art, parameter, rundung FROM notenschluessel WHERE id = $1", [p.notenschluessel_id]) : [null];
     const schueler = (await schuelerVon(q, p.unterricht_id)).map((x) => {
       const v = versuche.find((y) => y.schueler_id === x.id);
       if (!v) return { ...x, versuch: null };
-      const e = ergebnisse(teile, v, korr);
+      const e = ergebnisse(teile, v, korr, p.einstellungen);
       return { ...x, versuch: { id: v.id, status: v.status, abgegeben_am: v.abgegeben_am, abgabe_art: v.abgabe_art, antworten: mitStandard(teile, v), hash: v.abgabe_hash }, ...e,
-        note: s && total ? punkteZuNote(e.punkte, total, s) : null };
+        note: s && e.moeglich ? punkteZuNote(e.punkte, e.moeglich, s) : null };
     });
     return { teile, schueler, total, schluessel: s };
   }
@@ -348,22 +360,43 @@ export default async function (app) {
     const p = await pruefungFuerLp(q, req.ctx, req.params.id);
     if (!["beendet", "zurueckgegeben", "laeuft"].includes(p.status)) fehler(409, "Die Prüfung wurde noch nicht durchgeführt.");
     const d = await korrekturDaten(q, p);
+    // Anonyme Korrektur: Namen erst nach dem Aufdecken (danach bleibt es aufgedeckt, Protokoll)
+    const anonym = !!p.einstellungen.anonym && !p.einstellungen.anonym_aufgedeckt;
+    if (anonym) {
+      const { mischen } = await import("@schule/shared");
+      const mitArbeit = mischen(d.schueler.filter((x) => x.versuch), p.id + ":anonym");
+      d.schueler = mitArbeit.map((x, k) => ({ ...x, id: "arbeit-" + (k + 1), vorname: "", nachname: `Arbeit ${String(k + 1).padStart(2, "0")}`, anonym: true }));
+    }
     let bewertung = null;
     if (p.bewertung_id) [bewertung] = await q("SELECT id, status, titel FROM bewertung WHERE id = $1", [p.bewertung_id]);
-    return { pruefung: { id: p.id, titel: p.titel, fach: p.fach, klasse: p.klasse, status: p.status, datum: p.datum, unterricht_id: p.unterricht_id, notenschluessel_id: p.notenschluessel_id }, bewertung, ...d };
+    return { pruefung: { id: p.id, titel: p.titel, fach: p.fach, klasse: p.klasse, status: p.status, datum: p.datum, unterricht_id: p.unterricht_id, notenschluessel_id: p.notenschluessel_id,
+      anonym, anonym_eingestellt: !!p.einstellungen.anonym, pools: p.einstellungen.pools || {} }, bewertung, ...d };
+  }));
+  app.post("/api/pruefungen/:id/aufdecken", geschuetzt(async (req, res, q) => {
+    const p = await pruefungFuerLp(q, req.ctx, req.params.id);
+    await q(`UPDATE pruefung SET einstellungen = einstellungen || '{"anonym_aufgedeckt": true}'::jsonb WHERE id = $1`, [p.id]);
+    await protokolliere(q, req, "pruefung.namen_aufgedeckt", "pruefung", p.id);
+    return { ok: true };
   }));
   app.put("/api/versuche/:id/korrektur/:tid", geschuetzt(async (req, res, q) => {
     const { v, p } = await versuchFuerLp(q, req.ctx, req.params.id);
     if (p.status === "laeuft" && v.status === "laeuft") fehler(409, "Diese Prüfung wird noch geschrieben.");
-    const [t] = await q("SELECT id, punkte FROM pruefung_teil WHERE id = $1 AND pruefung_id = $2", [id(req.params.tid), p.id]);
+    const [t] = await q("SELECT id, punkte, inhalt FROM pruefung_teil WHERE id = $1 AND pruefung_id = $2", [id(req.params.tid), p.id]);
     if (!t) fehler(404, "Aufgabe nicht gefunden.");
     const b = req.body || {};
     let punkte = b.punkte === null || b.punkte === "" || b.punkte === undefined ? null : Math.round(Number(String(b.punkte).replace(",", ".")) * 100) / 100;
+    // Bewertungsraster: gewählte Stufen → Punkte (solange nicht alle Kriterien bewertet sind: noch offen)
+    let raster = null;
+    if (t.inhalt.raster && b.raster && typeof b.raster === "object") {
+      raster = {};
+      for (const [k, kr] of t.inhalt.raster.entries()) { const w = Number(b.raster[k]); if (Number.isInteger(w) && w >= 0 && w < kr.stufen.length) raster[k] = w; }
+      if (b.punkte === undefined) punkte = rasterPunkte(t.inhalt.raster, raster);
+    }
     if (punkte !== null && !(punkte >= 0 && punkte <= Number(t.punkte))) fehler(400, `Punkte zwischen 0 und ${Number(t.punkte)}.`, "punkte");
     const kommentar = String(b.kommentar ?? "").slice(0, 4000);
-    await q(`INSERT INTO korrektur (versuch_id, teil_id, punkte, kommentar, von) VALUES ($1,$2,$3,$4,$5)
-      ON CONFLICT (versuch_id, teil_id) DO UPDATE SET punkte = EXCLUDED.punkte, kommentar = EXCLUDED.kommentar, von = EXCLUDED.von, geaendert_am = now()`, [v.id, t.id, punkte, kommentar, req.ctx.personId]);
-    return { ok: true };
+    await q(`INSERT INTO korrektur (versuch_id, teil_id, punkte, kommentar, von, raster) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (versuch_id, teil_id) DO UPDATE SET punkte = EXCLUDED.punkte, kommentar = EXCLUDED.kommentar, von = EXCLUDED.von, raster = coalesce(EXCLUDED.raster, korrektur.raster), geaendert_am = now()`, [v.id, t.id, punkte, kommentar, req.ctx.personId, raster]);
+    return { ok: true, punkte };
   }));
   app.post("/api/pruefungen/:id/notenbuch", geschuetzt(async (req, res, q) => {
     const p = await pruefungFuerLp(q, req.ctx, req.params.id);

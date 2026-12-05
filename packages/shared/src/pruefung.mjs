@@ -3,6 +3,7 @@
 //
 // Ein Teil: { typ, inhalt, loesung, punkte }
 // Texte (Frage, Abschnitt) dürfen **fett**, *kursiv* und Formeln in $…$ enthalten.
+import { formelLesen, formelGleich, formelAusmultipliziert, FormelFehler } from "./formel.mjs";
 
 export const TYPEN = {
   abschnitt: { name: "Abschnitt mit Text", kurz: "Text", punkte: false, beschreibung: "Überschrift, Lesetext oder Material zu den folgenden Aufgaben" },
@@ -13,8 +14,27 @@ export const TYPEN = {
   luecken: { name: "Lückentext", kurz: "Lücken", punkte: true, beschreibung: "Lücken im Text ausfüllen" },
   zuordnung: { name: "Zuordnung", kurz: "Zuordnung", punkte: true, beschreibung: "Paare richtig zuordnen" },
   reihenfolge: { name: "Reihenfolge", kurz: "Reihenfolge", punkte: true, beschreibung: "Elemente in die richtige Reihenfolge bringen" },
-  freitext: { name: "Freitext", kurz: "Freitext", punkte: true, beschreibung: "Längere Antwort, wird von Hand korrigiert" },
+  formel: { name: "Mathe-Eingabe", kurz: "Formel", punkte: true, beschreibung: "Term oder Formel, automatisch auf Gleichwertigkeit geprüft" },
+  freitext: { name: "Freitext", kurz: "Freitext", punkte: true, beschreibung: "Längere Antwort, wird von Hand korrigiert, auf Wunsch mit Bewertungsraster" },
 };
+
+/** Bewertungsraster: [{ kriterium, stufen: [{ punkte, text }] }]. Höchste Stufe pro Kriterium ergibt zusammen die Punkte. */
+export function rasterPruefen(r) {
+  if (!Array.isArray(r) || !r.length) return null;
+  const out = r.slice(0, 12).map((k) => ({
+    kriterium: String(k.kriterium ?? "").trim().slice(0, 120),
+    stufen: (Array.isArray(k.stufen) ? k.stufen : []).slice(0, 8).map((x) => ({ punkte: Math.max(0, Math.round(Number(String(x.punkte ?? 0).replace(",", ".")) * 100) / 100 || 0), text: String(x.text ?? "").trim().slice(0, 300) })),
+  })).filter((k) => k.kriterium && k.stufen.length >= 2);
+  return out.length ? out : null;
+}
+export const rasterMax = (r) => Math.round((r || []).reduce((a, k) => a + Math.max(...k.stufen.map((x) => x.punkte)), 0) * 100) / 100;
+/** Punkte aus gewählten Stufen { kriteriumIndex: stufenIndex }; null, solange nicht alle Kriterien bewertet sind */
+export function rasterPunkte(r, wahl) {
+  if (!r || !wahl) return null;
+  let s = 0;
+  for (const [k, kr] of r.entries()) { const st = kr.stufen[wahl[k]]; if (!st) return null; s += st.punkte; }
+  return Math.round(s * 100) / 100;
+}
 
 export class AufgabeFehler extends Error { constructor(msg, feld) { super(msg); this.feld = feld; this.status = 400; } }
 const nein = (msg, feld) => { throw new AufgabeFehler(msg, feld); };
@@ -94,7 +114,17 @@ export function teilPruefen(roh) {
     case "freitext": {
       if (!frage.trim()) nein("Bitte die Frage eingeben.", "frage");
       const z = Math.min(60, Math.max(1, Number(i.zeilen) || 8));
-      return { typ, punkte, inhalt: { frage, zeilen: z }, loesung: { erwartung: t(l.erwartung, 20000) } };
+      const raster = rasterPruefen(i.raster);
+      if (raster) punkte = rasterMax(raster); // die Punkte ergeben sich aus dem Raster
+      return { typ, punkte, inhalt: { frage, zeilen: z, ...(raster ? { raster } : {}) }, loesung: { erwartung: t(l.erwartung, 20000) } };
+    }
+    case "formel": {
+      if (!frage.trim()) nein("Bitte die Frage eingeben.", "frage");
+      const loes = (Array.isArray(l.ausdruecke) ? l.ausdruecke : [l.ausdruck]).map((x) => t(x, 500).trim()).filter(Boolean);
+      if (!loes.length) nein("Bitte die richtige Lösung als Term eingeben, z. B. x^2 + 2x.", "loesung");
+      for (const x of loes) { try { formelLesen(x); } catch (e) { nein(`Lösung «${x}»: ${e.message}`, "loesung"); } }
+      return { typ, punkte, inhalt: { frage, variablen: t(i.variablen, 40).replace(/[^a-zA-Z,\s]/g, "").trim() },
+        loesung: { ausdruck: loes[0], ausdruecke: loes, form: l.form === "ausmultipliziert" ? "ausmultipliziert" : "gleichwertig", toleranz: Number(l.toleranz) > 0 ? Math.min(0.1, Number(l.toleranz)) : 1e-6 } };
     }
   }
 }
@@ -118,6 +148,17 @@ export function bewerten(teil, antwort) {
   switch (teil.typ) {
     case "abschnitt": return { punkte: 0, automatisch: true };
     case "freitext": return { punkte: leer ? 0 : null, automatisch: leer };
+    case "formel": {
+      if (leer) return { punkte: 0, automatisch: true };
+      try {
+        const b = formelLesen(antwort);
+        const ok = (l.ausdruecke || [l.ausdruck]).filter(Boolean).some((x) => formelGleich(b, x, { toleranz: l.toleranz || 1e-6 }));
+        if (!ok) return { punkte: 0, automatisch: true };
+        // Gleichwertig, aber nicht in der verlangten Form (z. B. noch nicht ausmultipliziert): die Lehrperson entscheidet
+        if (l.form === "ausmultipliziert" && !formelAusmultipliziert(b)) return { punkte: null, automatisch: false };
+        return { punkte: P, automatisch: true };
+      } catch (e) { if (e instanceof FormelFehler) return { punkte: 0, automatisch: false }; throw e; } // nicht lesbar: Lehrperson schaut es an
+    }
     case "einfach": return { punkte: antwort === l.richtig ? P : 0, automatisch: true };
     case "mehrfach": {
       const r = new Set(l.richtig || []), w = new Set(Array.isArray(antwort) ? antwort : []);
@@ -182,6 +223,7 @@ export function neuerTeil(typ) {
     zuordnung: { typ, punkte: 3, inhalt: { frage: "", paare: [{ id: "a", links: "", rechts: "" }, { id: "b", links: "", rechts: "" }, { id: "c", links: "", rechts: "" }] }, loesung: {} },
     reihenfolge: { typ, punkte: 2, inhalt: { frage: "", elemente: o }, loesung: {} },
     freitext: { typ, punkte: 4, inhalt: { frage: "", zeilen: 8 }, loesung: { erwartung: "" } },
+    formel: { typ, punkte: 2, inhalt: { frage: "", variablen: "x" }, loesung: { ausdruck: "", form: "gleichwertig" } },
   })[typ];
 }
 
@@ -216,7 +258,54 @@ export function fuerSchueler(teil, schluessel, { optionenMischen = false } = {})
     case "luecken": return { ...basis, inhalt: { frage: i.frage, text: String(i.text || "").replace(/\[\[[^\]]+\]\]/g, "[[·]]") } };
     case "zuordnung": return { ...basis, inhalt: { frage: i.frage, links: (i.paare || []).map((p) => ({ id: p.id, text: p.links })), rechts: mischen((i.paare || []).map((p) => ({ id: p.id, text: p.rechts })), schluessel + ":r") } };
     case "reihenfolge": return { ...basis, inhalt: { frage: i.frage, elemente: mischen(i.elemente || [], schluessel + ":e") } };
-    case "freitext": return { ...basis, inhalt: { frage: i.frage, zeilen: i.zeilen } };
+    case "freitext": return { ...basis, inhalt: { frage: i.frage, zeilen: i.zeilen, ...(i.raster ? { raster: i.raster } : {}) } };
+    case "formel": return { ...basis, inhalt: { frage: i.frage, variablen: i.variablen } };
   }
   return basis;
+}
+
+/**
+ * Welche Teile bekommt ein Versuch, in welcher Reihenfolge?
+ *   Pools: Teile mit gleichem «pool» sind Varianten. Jede Person bekommt einstellungen.pools[name] davon (Standard 1),
+ *          an der Stelle der ersten Variante. Die Auswahl ist fest pro Versuch (schluessel).
+ *   aufgaben_mischen: Aufgaben innerhalb eines Abschnitts mischen (Abschnitte bleiben, wo sie sind).
+ */
+export function teileFuerVersuch(teile, einstellungen = {}, schluessel = "") {
+  const e = einstellungen || {};
+  const pools = new Map();
+  for (const t of teile) if (t.pool) { if (!pools.has(t.pool)) pools.set(t.pool, []); pools.get(t.pool).push(t); }
+  const gezogen = new Map();
+  for (const [name, liste] of pools) {
+    const n = Math.max(1, Math.min(liste.length, Number((e.pools || {})[name]) || 1));
+    gezogen.set(name, mischen(liste, `${schluessel}:pool:${name}`).slice(0, n).sort((a, b) => a.nr - b.nr));
+  }
+  const out = []; const gesehen = new Set();
+  for (const t of teile) {
+    if (!t.pool) { out.push(t); continue; }
+    if (gesehen.has(t.pool)) continue;
+    gesehen.add(t.pool); out.push(...gezogen.get(t.pool));
+  }
+  if (!e.aufgaben_mischen) return out;
+  // innerhalb der Abschnitte mischen
+  const res = []; let block = [];
+  const flush = (k) => { res.push(...mischen(block, `${schluessel}:block:${k}`)); block = []; };
+  out.forEach((t, k) => { if (t.typ === "abschnitt") { flush(k); res.push(t); } else block.push(t); });
+  flush("ende");
+  return res;
+}
+/** Punkte einer Prüfung (bei Pools: Anzahl × Punkte der Varianten; ungleiche Varianten → Durchschnitt) */
+export function gesamtPunkte(teile, einstellungen = {}) {
+  const pools = new Map(); let s = 0;
+  for (const t of teile) {
+    if (!t.pool) { s += Number(t.punkte) || 0; continue; }
+    if (!pools.has(t.pool)) pools.set(t.pool, []); pools.get(t.pool).push(Number(t.punkte) || 0);
+  }
+  for (const [name, p] of pools) { const n = Math.max(1, Math.min(p.length, Number(((einstellungen || {}).pools || {})[name]) || 1)); s += (n * p.reduce((a, b) => a + b, 0)) / p.length; }
+  return Math.round(s * 100) / 100;
+}
+/** Pools mit ungleichen Punkten (für einen Hinweis im Editor) */
+export function poolWarnungen(teile) {
+  const pools = new Map();
+  for (const t of teile) if (t.pool) { if (!pools.has(t.pool)) pools.set(t.pool, new Set()); pools.get(t.pool).add(Number(t.punkte)); }
+  return [...pools].filter(([, p]) => p.size > 1).map(([n]) => `Im Pool «${n}» haben die Varianten verschiedene Punkte. Das ist nicht für alle gleich fair.`);
 }
