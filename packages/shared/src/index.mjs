@@ -9,3 +9,4 @@ export { default as TEXTE } from "./texte/de.mjs";
 export * from "./formular.mjs";
 export * from "./kalender.mjs";
 export * from "./promotion.mjs";
+export * from "./aehnlich.mjs";

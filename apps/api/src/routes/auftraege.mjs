@@ -3,6 +3,7 @@ import { geschuetzt } from "../sitzung.mjs";
 import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
 import { pruefe, darf, punkteZuNote } from "@schule/shared";
+import { aehnlichePaare } from "@schule/shared";
 import { id, optId, text, pflicht, zahl, optZeitpunkt, unterrichtLaden, schuelerVon, lehrpersonenVon, mitteilen, dateiLesen, dateiSpeichern, dateienVon, dateiLaden, dateiSenden, dateiEntfernen, heute } from "../hilfen.mjs";
 
 const STATUS_SICHTBAR = ["veroeffentlicht", "geschlossen"];
@@ -144,6 +145,18 @@ export default async function (app) {
     await mitteilen(q, sch.map((s) => s.id), { art: "auftrag", titel: `Neuer Auftrag in ${u.fach}: ${a.titel}`, text: bis, link: `/auftraege/${a.id}`, schluessel: `auftrag:${a.id}` });
     await protokolliere(q, req, "auftrag.veroeffentlicht", "auftrag", a.id);
     return { ok: true, empfaenger: sch.length };
+  }));
+  // Ähnliche Abgaben (Text und Notizbuch-Seite) innerhalb dieses Auftrags. Nur ein Hinweis, kein Urteil.
+  app.get("/api/auftraege/:id/aehnlichkeit", geschuetzt(async (req, res, q) => {
+    const a = await verwalten(q, req.ctx, req.params.id);
+    const abgaben = await q(`SELECT ab.id, ab.schueler_id, p.vorname, p.nachname, coalesce(ab.text, '') || ' ' || coalesce(s.text, '') AS text
+      FROM auftrag_abgabe ab JOIN person p ON p.id = ab.schueler_id LEFT JOIN notiz_seite s ON s.id = ab.notiz_seite_id
+      WHERE ab.auftrag_id = $1 AND ab.status <> 'entwurf'`, [a.id]);
+    const paare = aehnlichePaare(abgaben.map((x) => ({ id: x.schueler_id, text: x.text })), { ausnahme: a.anleitung || "" });
+    const name = new Map(abgaben.map((x) => [x.schueler_id, `${x.vorname} ${x.nachname}`]));
+    await protokolliere(q, req, "auftrag.aehnlichkeit", "auftrag", a.id, null, { paare: paare.length });
+    return { verglichen: abgaben.filter((x) => x.text.trim().split(/\s+/).length >= 40).length, abgaben: abgaben.length,
+      paare: paare.slice(0, 30).map((p) => ({ ...p, a_name: name.get(p.a), b_name: name.get(p.b) })) };
   }));
   app.post("/api/auftraege/:id/schliessen", geschuetzt(async (req, res, q) => {
     const a = await verwalten(q, req.ctx, req.params.id);

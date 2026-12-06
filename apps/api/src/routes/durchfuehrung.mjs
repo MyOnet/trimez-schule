@@ -372,6 +372,54 @@ export default async function (app) {
     return { pruefung: { id: p.id, titel: p.titel, fach: p.fach, klasse: p.klasse, status: p.status, datum: p.datum, unterricht_id: p.unterricht_id, notenschluessel_id: p.notenschluessel_id,
       anonym, anonym_eingestellt: !!p.einstellungen.anonym, pools: p.einstellungen.pools || {} }, bewertung, ...d };
   }));
+  // Aufgabenanalyse: Lösungsquote, Trennschärfe, häufigste falsche Antworten pro Aufgabe (nur abgegebene Arbeiten)
+  app.get("/api/pruefungen/:id/analyse", geschuetzt(async (req, res, q) => {
+    const p = await pruefungFuerLp(q, req.ctx, req.params.id);
+    const teile = await teileVon(q, p.id);
+    const versuche = (await q("SELECT * FROM versuch WHERE pruefung_id = $1 AND status IN ('abgegeben','eingesammelt')", [p.id]));
+    const korr = versuche.length ? await q("SELECT * FROM korrektur WHERE versuch_id = ANY($1)", [versuche.map((v) => v.id)]) : [];
+    const pro = versuche.map((v) => {
+      const e = ergebnisse(teile, v, korr.filter((k) => k.versuch_id === v.id), p.einstellungen);
+      const drawn = teileFuerVersuch(teile, p.einstellungen, v.id);
+      return { e, antworten: mitStandard(drawn, v) };
+    });
+    const korrel = (xs, ys) => {
+      const n = xs.length; if (n < 5) return null;
+      const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+      let sxy = 0, sxx = 0, syy = 0;
+      for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+      return sxx && syy ? r2(sxy / Math.sqrt(sxx * syy)) : null;
+    };
+    const norm = (w) => (Array.isArray(w) ? w.join(", ") : typeof w === "object" && w ? JSON.stringify(w) : String(w ?? "")).trim().replace(/\s+/g, " ").slice(0, 120);
+    const aufgaben = teile.filter((t) => t.typ !== "abschnitt").map((t) => {
+      const mit = pro.filter((x) => x.e.teile[t.id] && x.e.teile[t.id].punkte != null);
+      const max = Number(t.punkte) || 0;
+      const punkte = mit.map((x) => Number(x.e.teile[t.id].punkte));
+      const rest = mit.map((x) => x.e.punkte - Number(x.e.teile[t.id].punkte));
+      const quote = mit.length && max ? r2(punkte.reduce((a, b) => a + b, 0) / (mit.length * max)) : null;
+      // Verteilung der Antworten (Auswahl) oder häufigste falsche Antworten (Eingabe)
+      let verteilung = null, falsch = [];
+      if (t.typ === "einfach" || t.typ === "mehrfach") {
+        verteilung = (t.inhalt.optionen || []).map((o) => ({ id: o.id, text: o.text, richtig: t.typ === "einfach" ? t.loesung.richtig === o.id : (t.loesung.richtig || []).includes(o.id),
+          anzahl: mit.filter((x) => { const w = x.antworten[t.id]; return Array.isArray(w) ? w.includes(o.id) : w === o.id; }).length }));
+      } else if (["zahl", "kurz", "formel", "luecken"].includes(t.typ)) {
+        const z = new Map();
+        for (const x of mit) { if (Number(x.e.teile[t.id].punkte) >= max) continue; const w = norm(x.antworten[t.id]); if (!w) continue; z.set(w, (z.get(w) || 0) + 1); }
+        falsch = [...z].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([antwort, anzahl]) => ({ antwort, anzahl }));
+      }
+      const leer = mit.filter((x) => { const w = x.antworten[t.id]; return w == null || w === "" || (Array.isArray(w) && !w.length); }).length;
+      const trenn = korrel(punkte, rest);
+      const hinweise = [];
+      if (quote != null && mit.length >= 5 && quote < 0.3) hinweise.push("schwer");
+      if (quote != null && mit.length >= 5 && quote > 0.9) hinweise.push("leicht");
+      if (trenn != null && trenn < 0.1) hinweise.push("trennt kaum");
+      if (verteilung && quote != null && quote < 0.5) { const top = [...verteilung].sort((a, b) => b.anzahl - a.anzahl)[0]; if (top && !top.richtig && top.anzahl > mit.length / 3) hinweise.push("eine falsche Antwort ist sehr beliebt"); }
+      return { id: t.id, nr: t.nr, typ: t.typ, frage: (t.inhalt.frage || t.inhalt.titel || "").slice(0, 300), punkte: max, pool: t.pool || "", aufgabe_id: t.aufgabe_id || null,
+        anzahl: mit.length, quote, mittel: mit.length ? r2(punkte.reduce((a, b) => a + b, 0) / mit.length) : null, trennschaerfe: trenn, leer, verteilung, falsch, hinweise };
+    });
+    const totals = pro.map((x) => x.e.punkte);
+    return { arbeiten: versuche.length, total: gesamtPunkte(teile, p.einstellungen), mittel: totals.length ? r2(totals.reduce((a, b) => a + b, 0) / totals.length) : null, aufgaben };
+  }));
   app.post("/api/pruefungen/:id/aufdecken", geschuetzt(async (req, res, q) => {
     const p = await pruefungFuerLp(q, req.ctx, req.params.id);
     await q(`UPDATE pruefung SET einstellungen = einstellungen || '{"anonym_aufgedeckt": true}'::jsonb WHERE id = $1`, [p.id]);
