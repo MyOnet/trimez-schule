@@ -10,7 +10,7 @@ import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
 import { darf, fuerSchueler, bewerten, punkteZuNote, auswerten, teileFuerVersuch, gesamtPunkte, rasterPunkte } from "@schule/shared";
 import { ausgleichFuer, zuschlagMinuten } from "./ausgleich.mjs";
-import { konfigWert, DOWNLOAD } from "../lernumgebung.mjs";
+import { konfigWert, DOWNLOAD, geraetPflicht, geraetPruefen, geraetRegistrieren } from "../lernumgebung.mjs";
 
 const id = (x) => (/^[0-9a-f-]{36}$/.test(String(x || "")) ? x : fehler(400, "Ungültige Kennung."));
 const KULANZ_MS = 60_000; // nach Ablauf der Zeit werden Antworten noch eine Minute angenommen (Netz, Uhr)
@@ -85,9 +85,21 @@ async function luSperre(q, req, res, p, v) {
   // Mit Code-Signatur: nur unveränderte, signierte Apps (einschalten, sobald die Versionen signiert sind)
   else if (process.env.LERNUMGEBUNG_SIGNATUR === "pflicht" && !lu.sperren.includes("signiert")) grund = "Diese Lernumgebung ist nicht original signiert. Bitte die App von der Schule neu herunterladen.";
   else if (v && v.geraet_id && v.geraet_id !== lu.geraet) grund = "Diese Prüfung wurde auf einem anderen Gerät begonnen. Die Lehrperson kann sie freigeben.";
+  // Härtung (Meldungen der App selbst): verbotenes Programm, das sich nicht beenden liess; zweiter oder gespiegelter Bildschirm; virtuelle Maschine
+  else if (lu.sperren.includes("fremd")) grund = "Auf diesem Gerät läuft ein Programm, das in Prüfungen nicht erlaubt ist und sich nicht beenden liess. Bitte schliessen, dann geht es weiter.";
+  else if (lu.sperren.includes("zweitbild")) grund = "Ein zweiter Bildschirm, ein Beamer oder ein Aufnahmegerät ist angeschlossen. Bitte abhängen, dann geht es weiter.";
+  else if (lu.sperren.includes("vm") && process.env.LERNUMGEBUNG_VM !== "melden") grund = "Prüfungen sind in einer virtuellen Maschine nicht möglich. Bitte die Lernumgebung direkt auf dem Laptop starten.";
+  // Geräteschlüssel: nur das registrierte Gerät dieser Person (siehe lernumgebung.mjs)
+  let registrieren = false;
+  if (!grund && geraetPflicht()) {
+    const g = await geraetPruefen(q, req, req.ctx.personId);
+    if (!g.ok && g.gesperrt) grund = `Dieses Gerät wurde für Prüfungen gesperrt (${g.grund}). Bitte bei der Lehrperson melden.`;
+    else if (!g.ok) { grund = "Die Lernumgebung meldet sich gerade neu an. Bitte einen Moment warten."; registrieren = true; }
+  }
   if (!grund) return null;
-  if (v && v.status === "laeuft") await q("INSERT INTO versuch_warnung (versuch_id, art, detail) VALUES ($1, 'ohne_lernumgebung', $2)", [v.id, (lu ? `${lu.plattform} ${lu.version}: ${lu.grund || "nicht gesperrt / anderes Gerät"}` : "Anfrage aus einem normalen Browser").slice(0, 200)]);
+  if (v && v.status === "laeuft" && !registrieren) await q("INSERT INTO versuch_warnung (versuch_id, art, detail) VALUES ($1, 'ohne_lernumgebung', $2)", [v.id, (lu ? `${lu.plattform} ${lu.version}: ${lu.grund || "nicht gesperrt / anderes Gerät"}` : "Anfrage aus einem normalen Browser").slice(0, 200)]);
   // Achtung: Die Antwort von Fastify ist «thenable»; darum true zurückgeben, nicht die Antwort selbst
+  if (registrieren) res.header("x-lu-registrieren", "1");
   res.status(403).send({ fehler: grund, feld: "lernumgebung", download: DOWNLOAD });
   return true;
 }
@@ -189,6 +201,32 @@ export default async function (app) {
     if (p.status !== "laeuft") fehler(409, "Die Prüfung ist beendet.");
     await q("UPDATE versuch SET status = 'laeuft', abgegeben_am = NULL, abgabe_art = NULL, abgabe_hash = NULL WHERE id = $1", [v.id]);
     await protokolliere(q, req, "versuch.wieder_geoeffnet", "versuch", v.id);
+    return { ok: true };
+  }));
+  // Lernumgebung: eigenen Geräteschlüssel holen (nach der Anmeldung, signiert mit dem Schlüssel der Version)
+  app.post("/api/lernumgebung/geraet", geschuetzt(async (req, res, q) => {
+    if (!req.lu || !req.lu.gueltig) fehler(403, "Nur die RESCOOL Lernumgebung kann ein Gerät registrieren.");
+    const geheim = await geraetRegistrieren(q, req, req.ctx.personId);
+    if (!geheim) fehler(403, "Dieses Gerät wurde für Prüfungen gesperrt. Bitte bei der Lehrperson melden.");
+    // Meldet sich ein Gerät während einer laufenden Prüfung neu an, soll die Aufsicht das sehen
+    await q(`INSERT INTO versuch_warnung (versuch_id, art, detail) SELECT v.id, 'geraet_neu', $2 FROM versuch v
+      WHERE v.schueler_id = $1 AND v.status = 'laeuft'`, [req.ctx.personId, `${req.lu.plattform} ${req.lu.version}, Gerät ${req.lu.geraet.slice(0, 8)}…`]);
+    return { schluessel: geheim };
+  }));
+  // Lehrperson: das Gerät eines Versuchs für Prüfungen sperren (z. B. Verdacht auf nachgebaute App)
+  app.post("/api/versuche/:id/geraet-sperren", geschuetzt(async (req, res, q) => {
+    const { v } = await versuchFuerLp(q, req.ctx, req.params.id);
+    if (!v.geraet_id) fehler(409, "Zu diesem Versuch ist kein Gerät bekannt.");
+    const grund = String((req.body && req.body.grund) || "von der Lehrperson gesperrt").slice(0, 200);
+    const r = await q("UPDATE lu_geraet SET gesperrt_am = now(), gesperrt_von = $3, gesperrt_grund = $4 WHERE geraet = $1 AND person_id = $2 AND gesperrt_am IS NULL RETURNING id",
+      [v.geraet_id, v.schueler_id, req.ctx.personId, grund]);
+    await protokolliere(q, req, "lu_geraet.gesperrt", "versuch", v.id, null, { geraet: v.geraet_id, grund });
+    return { ok: true, gesperrt: r.length };
+  }));
+  app.post("/api/versuche/:id/geraet-entsperren", geschuetzt(async (req, res, q) => {
+    const { v } = await versuchFuerLp(q, req.ctx, req.params.id);
+    await q("UPDATE lu_geraet SET gesperrt_am = NULL, gesperrt_von = NULL, gesperrt_grund = NULL WHERE geraet = $1 AND person_id = $2", [v.geraet_id, v.schueler_id]);
+    await protokolliere(q, req, "lu_geraet.entsperrt", "versuch", v.id);
     return { ok: true };
   }));
   // Anderes Gerät erlauben (z. B. Akku leer): die nächste gültige Lernumgebung übernimmt den Versuch
@@ -315,7 +353,7 @@ export default async function (app) {
   app.post("/api/versuche/:id/warnung", geschuetzt(async (req, res, q) => {
     const { v } = await versuchFuerSchueler(q, req.ctx, req.params.id);
     // Meldungen der App (Programme, virtuelle Maschine, Aufnahme …) nur mit gültigem Nachweis
-    const APP = ["prozess", "vm", "debugger", "aufnahme", "bildschirm", "sperre", "geraet", "fremder_code"];
+    const APP = ["prozess", "prozess_admin", "vm", "debugger", "aufnahme", "bildschirm", "sperre", "geraet", "fremder_code", "taskmanager"];
     const roh = req.body && req.body.art;
     const art = ["fokus", "vollbild", "offline"].includes(roh) || (APP.includes(roh) && req.lu && req.lu.gueltig) ? roh : fehler(400, "Unbekannt.");
     if (v.status === "laeuft") await q("INSERT INTO versuch_warnung (versuch_id, art, detail) VALUES ($1,$2,$3)", [v.id, art, String(req.body.detail || "").slice(0, 200)]);

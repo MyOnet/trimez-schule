@@ -45,12 +45,13 @@ afterAll(() => app.close());
 // Nachgebildete App: unterschreibt wie die echte Lernumgebung (Schlüssel der Entwicklungsversion)
 const KEY = Buffer.from(crypto.createHash("sha256").update("trimez-lernumgebung-entwicklung").digest("base64url"), "base64url");
 let KONFIG = "-";
-function app_(cookie, { geraet = "geraet-lea-0001", sperre = "aktiv;desktop,tastatur,aufnahme", version = "1.0.0", key = KEY, zeit = Date.now(), konfig } = {}) {
+function app_(cookie, { geraet = "geraet-lea-0001", sperre = "aktiv;desktop,tastatur,aufnahme", version = "1.0.0", key = KEY, zeit = Date.now(), konfig, gkey } = {}) {
   return async (method, url, payload) => {
     const koerper = payload === undefined ? "" : JSON.stringify(payload);
     const k = konfig ?? KONFIG;
     const h = { ...H, cookie, "x-lu-version": version, "x-lu-plattform": "windows", "x-lu-geraet": geraet, "x-lu-zeit": String(zeit), "x-lu-sperre": sperre, "x-lu-konfig": k,
       "x-lu-signatur": signieren(key, { methode: method, pfad: url, zeit: String(zeit), geraet, sperre, konfig: k, koerper }) };
+    if (gkey) h["x-lu-geraet-signatur"] = signieren(gkey, { methode: method, pfad: url, zeit: String(zeit), geraet, sperre, konfig: k, koerper });
     if (koerper) h["content-type"] = "application/json";
     return app.inject({ method, url, headers: h, payload: koerper || undefined });
   };
@@ -133,5 +134,60 @@ describe("Lernumgebung", () => {
     expect(d.hinweis).toMatch(/keine Beweise/);
     const lea = d.versuche.find((x) => x.id === vid);
     expect(lea.auffaelligkeiten.map((x) => x.art)).toContain("geraet");
+  });
+});
+
+describe("Geräteschlüssel und Härtung", () => {
+  let code, pid, vid, gkey;
+  const GERAET = "geraet-elias-0002";
+  beforeAll(async () => {
+    process.env.LERNUMGEBUNG_GERAETESCHLUESSEL = "pflicht";
+    const d = (await call("GET", "/api/pruefungen", lp)).json();
+    pid = d.pruefungen.find((x) => x.titel === "Kleider machen Leute").id;
+    code = (await call("GET", `/api/pruefungen/${pid}/aufsicht`, lp)).json().startcode || (await call("POST", `/api/pruefungen/${pid}/code-neu`, lp)).json().startcode;
+  });
+  afterAll(() => { delete process.env.LERNUMGEBUNG_GERAETESCHLUESSEL; });
+
+  it("ohne Geräteschlüssel: abgewiesen mit Aufforderung zum Registrieren", async () => {
+    const r = await app_(elias, { geraet: GERAET })("POST", "/api/pruefungen/beitreten", { code });
+    expect(r.statusCode).toBe(403);
+    expect(r.headers["x-lu-registrieren"]).toBe("1");
+  });
+  it("registrieren geht nur aus der App und nur angemeldet", async () => {
+    expect((await call("POST", "/api/lernumgebung/geraet", elias, {})).statusCode).toBe(403);
+    const r = await app_(elias, { geraet: GERAET })("POST", "/api/lernumgebung/geraet", {});
+    expect(r.statusCode).toBe(200);
+    gkey = Buffer.from(r.json().schluessel, "base64url");
+    expect(gkey.length).toBe(32);
+  });
+  it("mit Geräteschlüssel: Zutritt; falscher Schlüssel oder fremde Person: abgewiesen", async () => {
+    const r = await app_(elias, { geraet: GERAET, gkey })("POST", "/api/pruefungen/beitreten", { code });
+    expect(r.statusCode).toBe(200); vid = r.json().versuch_id;
+    const falsch = await app_(elias, { geraet: GERAET, gkey: crypto.randomBytes(32) })("GET", `/api/versuche/${vid}`);
+    expect(falsch.statusCode).toBe(403); expect(falsch.headers["x-lu-registrieren"]).toBe("1");
+    // Alina mit Elias' Gerät und Schlüssel: gilt nicht für sie
+    const fremd = await app_(alina, { geraet: GERAET, gkey })("POST", "/api/pruefungen/beitreten", { code });
+    expect(fremd.statusCode).toBe(403);
+  });
+  it("neu registrieren während der Prüfung erscheint bei der Aufsicht; Lehrperson sperrt das Gerät", async () => {
+    gkey = Buffer.from((await app_(elias, { geraet: GERAET })("POST", "/api/lernumgebung/geraet", {})).json().schluessel, "base64url");
+    const w = (await call("GET", `/api/pruefungen/${pid}/aufsicht`, lp)).json();
+    const v = w.schueler.map((x) => x.versuch).find((x) => x && x.id === vid);
+    expect(v.warnung_art).toBe("geraet_neu");
+    expect((await call("POST", `/api/versuche/${vid}/geraet-sperren`, elias, {})).statusCode).not.toBe(200);
+    expect((await call("POST", `/api/versuche/${vid}/geraet-sperren`, lp, { grund: "Verdacht" })).json().gesperrt).toBe(1);
+    const r = await app_(elias, { geraet: GERAET, gkey })("GET", `/api/versuche/${vid}`);
+    expect(r.statusCode).toBe(403); expect(r.json().fehler).toMatch(/gesperrt \(Verdacht\)/);
+    expect((await app_(elias, { geraet: GERAET })("POST", "/api/lernumgebung/geraet", {})).statusCode).toBe(403);
+    await call("POST", `/api/versuche/${vid}/geraet-entsperren`, lp, {});
+    expect((await app_(elias, { geraet: GERAET, gkey })("GET", `/api/versuche/${vid}`)).statusCode).toBe(200);
+  });
+  it("Meldungen der App sperren: Programm nicht beendbar, zweiter Bildschirm, virtuelle Maschine", async () => {
+    const mit = (flag) => app_(elias, { geraet: GERAET, gkey, sperre: `aktiv;desktop,tastatur,${flag}` })("GET", `/api/versuche/${vid}`);
+    expect((await mit("fremd")).json().fehler).toMatch(/nicht beenden/);
+    expect((await mit("zweitbild")).json().fehler).toMatch(/zweiter Bildschirm/);
+    expect((await mit("vm")).json().fehler).toMatch(/virtuellen Maschine/);
+    process.env.LERNUMGEBUNG_VM = "melden";
+    try { expect((await mit("vm")).statusCode).toBe(200); } finally { delete process.env.LERNUMGEBUNG_VM; }
   });
 });

@@ -27,7 +27,19 @@ static HAUPT: AtomicIsize = AtomicIsize::new(0);
 pub struct WindowsSperre {
     tastatur: AtomicBool,
     aufnahme: AtomicBool,
+    richtlinien: AtomicBool,
+    zweitbild: AtomicBool,
+    vm: AtomicBool,
     hook: Mutex<Option<isize>>,
+}
+
+/// Wie viele Bildschirmausgänge sind aktiv? Gespiegelte Bildschirme (Beamer, Aufnahmegerät am HDMI-Ausgang) zählen mit,
+/// anders als bei SM_CMONITORS.
+fn aktive_ausgaenge() -> u32 {
+    use windows::Win32::Devices::Display::{GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS};
+    let (mut pfade, mut modi) = (0u32, 0u32);
+    // SAFETY: nur Zähler, keine Puffer
+    if unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut pfade, &mut modi) }.is_ok() { pfade } else { 0 }
 }
 
 // Zustand der Umschalttasten, im Hook selbst mitgeführt (GetAsyncKeyState ist im Hook und auf einem eigenen Desktop unzuverlässig)
@@ -86,6 +98,8 @@ impl super::Sperre for WindowsSperre {
     fn aktivieren(&self, fenster: &tauri::WebviewWindow) {
         AKTIV.store(true, Ordering::SeqCst);
         zwischenablage_leeren();
+        // Menü hinter Strg+Alt+Entf leeren (Task-Manager, Sperren, Abmelden, Kennwort)
+        if super::richtlinien_win::setzen() { self.richtlinien.store(true, Ordering::SeqCst); }
         if let Ok(hwnd) = fenster.hwnd() {
             HAUPT.store(hwnd.0 as isize, Ordering::SeqCst);
             let h = HWND(hwnd.0 as _);
@@ -110,7 +124,14 @@ impl super::Sperre for WindowsSperre {
         if super::echtheit_win::eigene_signatur() { v.push("signiert"); }
         if self.tastatur.load(Ordering::SeqCst) { v.push("tastatur"); }
         if self.aufnahme.load(Ordering::SeqCst) { v.push("aufnahme"); }
+        if self.richtlinien.load(Ordering::SeqCst) { v.push("sas"); }
         if !v.is_empty() { v.push("vordergrund"); }
+        v
+    }
+    fn blockieren(&self) -> Vec<&'static str> {
+        let mut v = vec![];
+        if self.zweitbild.load(Ordering::SeqCst) { v.push("zweitbild"); }
+        if self.vm.load(Ordering::SeqCst) { v.push("vm"); }
         v
     }
     fn pruefen(&self) -> Vec<(&'static str, String)> {
@@ -118,6 +139,9 @@ impl super::Sperre for WindowsSperre {
         unsafe {
             let n = GetSystemMetrics(SM_CMONITORS);
             if n > 1 { m.push(("bildschirm", format!("{n} Bildschirme angeschlossen"))); }
+            let ausgaenge = aktive_ausgaenge();
+            if ausgaenge > n.max(1) as u32 { m.push(("bildschirm", format!("Bildschirm wird gespiegelt ({ausgaenge} Ausgänge aktiv, z. B. Beamer oder Aufnahmegerät)"))); }
+            self.zweitbild.store(n > 1 || ausgaenge > 1, Ordering::SeqCst);
             let mut fern = windows::core::BOOL(0);
             if IsDebuggerPresent().as_bool() || (CheckRemoteDebuggerPresent(GetCurrentProcess(), &mut fern).is_ok() && fern.as_bool()) { m.push(("debugger", "Debugger angehängt".to_string())); }
             if GetSystemMetrics(SM_REMOTESESSION) != 0 { m.push(("prozess", "Läuft in einer Remotedesktop-Sitzung".to_string())); }
@@ -131,12 +155,17 @@ impl super::Sperre for WindowsSperre {
             }
         }
         if let Some(h) = super::vm_hinweis() { m.push(("vm", h)); }
-        for h in super::echtheit_win::vm_hinweise() { m.push(("vm", h.clone())); }
+        // Starke Hinweise (Hypervisor, BIOS, Gast-Treiber, VM-Hardware) halten die Prüfung an; die Netzwerkkarte allein nicht
+        let stark = super::echtheit_win::vm_hinweise();
+        self.vm.store(!stark.is_empty(), Ordering::SeqCst);
+        for h in stark { m.push(("vm", h.clone())); }
         for p in super::echtheit_win::fremde_module() { m.push(("fremder_code", format!("Nicht signierte Programmbibliothek geladen: {p}"))); }
         m
     }
     fn deaktivieren(&self) {
         AKTIV.store(false, Ordering::SeqCst);
+        super::richtlinien_win::zuruecksetzen();
+        self.richtlinien.store(false, Ordering::SeqCst);
         if let Some(h) = self.hook.lock().unwrap().take() { unsafe { let _ = UnhookWindowsHookEx(HHOOK(h as _)); } }
         let haupt = HAUPT.load(Ordering::SeqCst);
         if haupt != 0 { unsafe { let _ = SetWindowDisplayAffinity(HWND(haupt as _), WDA_NONE); } }

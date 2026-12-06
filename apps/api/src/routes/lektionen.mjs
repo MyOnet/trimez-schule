@@ -42,7 +42,7 @@ export async function stundenplanJetzt(q, unterricht) {
     [[...unterricht], wochentag(d), z.nr, abWoche(d), z.bis, d]);
 }
 const ONLINE_S = 20; // so lange gilt jemand nach dem letzten Puls als dabei
-const APP_WARNUNGEN = ["prozess", "vm", "debugger", "aufnahme", "bildschirm", "sperre", "fremder_code"];
+const APP_WARNUNGEN = ["prozess", "prozess_admin", "vm", "debugger", "aufnahme", "bildschirm", "sperre", "fremder_code", "taskmanager"];
 
 const luKonfig = (l) => ({ pruefung: l.id, seiten: (l.seiten || []).map((x) => x.url).sort(), rechner: !!l.rechner });
 const laeuft = (l) => !l.beendet_am && new Date(l.gestartet_am).getTime() > Date.now() - 6 * 3600_000;

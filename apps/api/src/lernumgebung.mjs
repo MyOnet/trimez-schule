@@ -9,10 +9,17 @@
 //   X-LU-Konfig    SHA-256 der Prüfungs-Konfiguration, die die App durchsetzt («-» wenn keine)
 //   X-LU-Signatur  base64url(HMAC(schluessel, METHODE \n PFAD \n ZEIT \n GERAET \n SPERRE \n KONFIG \n SHA256(KÖRPER)))
 //
-// Ehrliche Grenze: Der Schlüssel steckt in der App. Wer die App zerlegt, kann ihn finden. Darum: Schlüssel pro Version,
-// alte Versionen werden abgeschaltet (LERNUMGEBUNG_MIN_VERSION), Wiederholungen werden abgewiesen, und die App meldet
-// Auffälliges. Das entspricht dem Ansatz des «Browser Exam Key» von Safe Exam Browser.
+// Ehrliche Grenze: Der Schlüssel der Version steckt in der App. Wer die App zerlegt, kann ihn finden. Darum:
+//   - Schlüssel pro Version, alte Versionen werden abgeschaltet (LERNUMGEBUNG_MIN_VERSION), Wiederholungen abgewiesen
+//   - Geräteschlüssel: Jede Installation holt sich nach der Anmeldung einen eigenen Schlüssel (POST /api/lernumgebung/geraet)
+//     und unterschreibt Prüfungsanfragen zusätzlich damit (X-LU-Geraet-Signatur). Wer nur den Versionsschlüssel hat,
+//     kann nicht als Gerät einer anderen Person auftreten; ein Gerät, das sich während einer Prüfung neu meldet, wird der
+//     Aufsicht angezeigt; ein auffälliges Gerät sperrt die Lehrperson einzeln.
+//   - die App meldet Auffälliges (Programme, virtuelle Maschine, zweiter Bildschirm …)
+// Wer die App selbst nachbaut UND sich mit dem eigenen Konto anmeldet, kommt trotzdem durch. Ganz schliessen lässt sich
+// das nur mit Hardware-Nachweis (TPM) oder schuleigenen Geräten im Kiosk-Betrieb.
 import crypto from "node:crypto";
+import { verschluesseln, entschluesseln } from "./krypto.mjs";
 
 const DEV_SCHLUESSEL = "1.0.0=" + crypto.createHash("sha256").update("trimez-lernumgebung-entwicklung").digest("base64url");
 function schluesselLesen() {
@@ -67,6 +74,43 @@ export function einrichten(app) {
     try { done(null, JSON.parse(body)); } catch { const e = new Error("Ungültige Anfrage."); e.statusCode = 400; done(e); }
   });
   app.addHook("preHandler", async (req) => { if (req.url.startsWith("/api/")) req.lu = nachweisPruefen(req); });
+}
+
+// ---------- Geräteschlüssel ----------
+/** Muss eine Prüfungsanfrage mit dem Geräteschlüssel unterschrieben sein? (Produktion: ja; abschaltbar für Notfälle) */
+export const geraetPflicht = () => (process.env.LERNUMGEBUNG_GERAETESCHLUESSEL || (process.env.NODE_ENV === "production" ? "pflicht" : "aus")) === "pflicht";
+
+/** Text, den die App mit dem Geräteschlüssel unterschreibt: derselbe wie für die Signatur der Version */
+export function geraetSignieren(geheim, req) {
+  const h = req.headers;
+  return signieren(geheim, { methode: req.method, pfad: req.url, zeit: String(h["x-lu-zeit"]), geraet: String(h["x-lu-geraet"] || ""), sperre: String(h["x-lu-sperre"] || "aus"),
+    konfig: String(h["x-lu-konfig"] || "-"), koerper: req.rawBody || "" });
+}
+
+/** Prüft die Gerätesignatur einer gültigen App-Anfrage. Ergebnis: { ok, grund?, registrieren? } */
+export async function geraetPruefen(q, req, personId) {
+  const lu = req.lu;
+  if (!lu || !lu.gueltig) return { ok: false, grund: "keine gültige Lernumgebung" };
+  const sig = String(req.headers["x-lu-geraet-signatur"] || "");
+  const [g] = await q("SELECT id, geheim, gesperrt_am, gesperrt_grund FROM lu_geraet WHERE geraet = $1 AND person_id = $2", [lu.geraet, personId]);
+  if (g && g.gesperrt_am) return { ok: false, gesperrt: true, grund: g.gesperrt_grund || "Gerät gesperrt" };
+  if (!g || !sig) return { ok: false, registrieren: true, grund: "Gerät nicht registriert" };
+  const erwartet = geraetSignieren(Buffer.from(entschluesseln(g.geheim), "base64url"), req);
+  if (sig.length !== erwartet.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(erwartet))) return { ok: false, registrieren: true, grund: "Gerätesignatur ungültig" };
+  await q("UPDATE lu_geraet SET zuletzt_am = now() WHERE id = $1 AND zuletzt_am < now() - interval '1 minute'", [g.id]);
+  return { ok: true, id: g.id };
+}
+
+/** Neuen Geräteschlüssel ausgeben (ersetzt einen früheren derselben Person auf diesem Gerät). Gibt den Schlüssel zurück. */
+export async function geraetRegistrieren(q, req, personId) {
+  const lu = req.lu;
+  const [alt] = await q("SELECT gesperrt_am FROM lu_geraet WHERE geraet = $1 AND person_id = $2", [lu.geraet, personId]);
+  if (alt && alt.gesperrt_am) return null;
+  const geheim = crypto.randomBytes(32).toString("base64url");
+  await q(`INSERT INTO lu_geraet (person_id, geraet, geheim, plattform, version) VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (schule_id, geraet, person_id) DO UPDATE SET geheim = EXCLUDED.geheim, plattform = EXCLUDED.plattform, version = EXCLUDED.version, zuletzt_am = now()`,
+    [personId, lu.geraet, verschluesseln(geheim), lu.plattform, lu.version]);
+  return geheim;
 }
 
 export const DOWNLOAD = { windows: process.env.LERNUMGEBUNG_WINDOWS_URL || null, macos: process.env.LERNUMGEBUNG_MACOS_URL || null };

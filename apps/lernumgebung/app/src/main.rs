@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod geraeteschluessel;
 mod onenote;
 mod proxy;
 mod sperre;
@@ -163,6 +164,10 @@ pub fn eigene_herkunft() -> &'static str { if cfg!(windows) { "http://trimez.loc
 pub struct Zustand {
     pub client: reqwest::Client,
     pub schluessel: Vec<u8>,
+    /// eigener Schlüssel dieses Geräts (siehe geraeteschluessel.rs)
+    pub geraet_schluessel: Mutex<Option<Vec<u8>>>,
+    /// Name eines verbotenen Programms, das sich nicht beenden liess (dann sperrt der Server die Prüfung, bis es zu ist)
+    pub fremd: Mutex<Option<String>>,
     pub geraet: String,
     pub konfig: Mutex<Option<Konfig>>,
     pub konfig_wert: Mutex<String>,
@@ -186,8 +191,12 @@ const MAX_TABS: usize = 6;
 impl Zustand {
     /// «aktiv;desktop,tastatur,aufnahme» oder «aus»
     pub fn sperre_text(&self) -> String {
-        let s = self.sperre.aktive();
-        if s.is_empty() { "aus".into() } else { format!("aktiv;{}", s.join(",")) }
+        let mut s: Vec<String> = self.sperre.aktive().into_iter().map(String::from).collect();
+        if s.is_empty() { return "aus".into(); }
+        // Meldungen, bei denen der Server die Prüfung anhält, bis sie behoben sind
+        if self.fremd.lock().unwrap().is_some() { s.push("fremd".into()); }
+        s.extend(self.sperre.blockieren().into_iter().map(String::from));
+        format!("aktiv;{}", s.join(","))
     }
     pub fn seiten(&self) -> Vec<String> { self.konfig.lock().unwrap().as_ref().map(|k| k.seiten.clone()).unwrap_or_default() }
 }
@@ -390,6 +399,9 @@ fn main() {
     }
     // Windows: zuerst auf einen eigenen Desktop wechseln (diese Instanz bleibt als unsichtbarer Aufseher zurück).
     // Endet der gesperrte Modus, schaltet der Aufseher zurück und öffnet wieder den normalen Modus.
+    // Nach einem Absturz während einer Prüfung: Richtlinien von Strg+Alt+Entf wieder auf den alten Stand
+    #[cfg(windows)]
+    sperre::richtlinien_win::zuruecksetzen();
     #[cfg(windows)]
     gesperrt_kennzeichnen();
     #[cfg(windows)]
@@ -403,7 +415,7 @@ fn main() {
         .build()
         .expect("HTTP-Client");
     let zustand = Zustand {
-        client, schluessel, geraet: geraet_id(),
+        client, schluessel, geraet: geraet_id(), geraet_schluessel: Mutex::new(geraeteschluessel::laden()), fremd: Mutex::new(None),
         konfig: Mutex::new(None), konfig_wert: Mutex::new("-".into()), meldungen_an: Mutex::new(None),
         tabs: Mutex::new(Tabs::default()),
         pruefung_aktiv: AtomicBool::new(false), sperre: sperre::neu(),

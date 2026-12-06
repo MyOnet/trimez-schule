@@ -28,6 +28,8 @@ fn eigene_signatur() -> bool {
 pub struct MacSperre {
     kiosk: AtomicBool,
     aac: AtomicBool,
+    zweitbild: AtomicBool,
+    vm: AtomicBool,
 }
 
 fn kiosk_optionen() -> NSApplicationPresentationOptions {
@@ -60,6 +62,19 @@ fn aac_starten() -> bool {
 #[cfg(not(feature = "aac"))]
 fn aac_starten() -> bool { false }
 
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGGetOnlineDisplayList(max: u32, displays: *mut u32, anzahl: *mut u32) -> i32;
+}
+/// Alle angeschlossenen Bildschirme, auch gespiegelte
+fn online_bildschirme() -> u32 {
+    let mut liste = [0u32; 16];
+    let mut n = 0u32;
+    // SAFETY: Puffer für 16 Einträge, CoreGraphics schreibt höchstens so viele
+    let r = unsafe { CGGetOnlineDisplayList(16, liste.as_mut_ptr(), &mut n) };
+    if r == 0 { n } else { 0 }
+}
+
 impl super::Sperre for MacSperre {
     fn aktivieren(&self, _fenster: &tauri::WebviewWindow) {
         if let Some(mtm) = MainThreadMarker::new() {
@@ -81,6 +96,10 @@ impl super::Sperre for MacSperre {
         if let Some(mtm) = MainThreadMarker::new() {
             let n = NSScreen::screens(mtm).len();
             if n > 1 { m.push(("bildschirm", format!("{n} Bildschirme angeschlossen"))); }
+            // Gespiegelte Bildschirme (Beamer, Aufnahmegerät am HDMI-Ausgang) zählt NSScreen nicht mit, CoreGraphics schon
+            let online = online_bildschirme();
+            if online > n as u32 { m.push(("bildschirm", format!("{online} Bildschirme angeschlossen, davon gespiegelt"))); }
+            self.zweitbild.store(n > 1 || online > 1, Ordering::SeqCst);
         }
         // Läuft macOS selbst in einer virtuellen Maschine? (Prozessor, Modell, Hypervisor auf Intel-Macs)
         if sysctl("kern.hv_vmm_present") == "1" { m.push(("vm", "macOS läuft in einer virtuellen Maschine".into())); }
@@ -89,8 +108,16 @@ impl super::Sperre for MacSperre {
         if let Some(n) = lernumgebung_kern::vm::hypervisor_verdaechtig(&lernumgebung_kern::vm::hypervisor_name()) { m.push(("vm", format!("Prozessor meldet Hypervisor {n}"))); }
         // Eingeschleuste Bibliotheken über die Umgebung (DYLD_INSERT_LIBRARIES)
         if let Ok(x) = std::env::var("DYLD_INSERT_LIBRARIES") { m.push(("fremder_code", format!("Eingeschleuste Bibliothek: {x}"))); }
+        // Starke Hinweise auf eine VM halten die Prüfung an (die Netzwerkkarte allein nicht: zu viele Fehlalarme)
+        self.vm.store(m.iter().any(|(a, _)| *a == "vm"), Ordering::SeqCst);
         if let Some(h) = super::vm_hinweis() { m.push(("vm", h)); }
         m
+    }
+    fn blockieren(&self) -> Vec<&'static str> {
+        let mut v = vec![];
+        if self.zweitbild.load(Ordering::SeqCst) { v.push("zweitbild"); }
+        if self.vm.load(Ordering::SeqCst) { v.push("vm"); }
+        v
     }
     fn deaktivieren(&self) {
         if let Some(mtm) = MainThreadMarker::new() {

@@ -6,6 +6,12 @@ pub fn hersteller_verdaechtig(text: &str) -> bool {
     ["vmware", "virtualbox", "vbox", "qemu", "kvm", "parallels", "hyper-v", "virtual machine", "xen", "bochs", "utm"].iter().any(|m| t.contains(m))
 }
 
+/// Namen von Festplatten und Grafikkarten, die es nur in virtuellen Maschinen gibt
+pub fn geraete_verdaechtig(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["vbox", "virtualbox", "vmware", "qemu", "red hat virtio", "virtio", "qxl", "parallels", "xen", "hyper-v video", "virtual hd", "msft virtual disk", "utm"].iter().any(|m| t.contains(m))
+}
+
 /// MAC-Adressen-Präfixe bekannter Anbieter virtueller Netzwerkkarten
 pub fn mac_verdaechtig(mac: &str) -> bool {
     let m = mac.to_lowercase().replace('-', ":");
@@ -79,6 +85,14 @@ mod tests {
         assert!(mac_modell_verdaechtig("VirtualMac2,1"));
         assert!(!mac_modell_verdaechtig("Mac14,2"));
         let _ = hypervisor_name();
+    }
+    #[test]
+    fn geraete() {
+        assert!(geraete_verdaechtig("SCSI\\Disk&Ven_VBOX&Prod_HARDDISK\\4&2617aeae&0&000000"));
+        assert!(geraete_verdaechtig("VMware SVGA 3D"));
+        assert!(geraete_verdaechtig("Red Hat VirtIO SCSI Disk Device"));
+        assert!(!geraete_verdaechtig("SCSI\\Disk&Ven_NVMe&Prod_Samsung_SSD_980 Intel(R) Iris(R) Xe Graphics"));
+        assert!(!geraete_verdaechtig("NVIDIA GeForce RTX 4060 Laptop GPU AMD Radeon(TM) Graphics"));
     }
     #[test]
     fn erkennt_typische_angaben() {

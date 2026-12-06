@@ -7,11 +7,15 @@ pub trait Sperre: Send + Sync {
     /// Regelmässige Prüfung: (Art, Beschreibung) für die Lehrperson, z. B. ("bildschirm", "2 Bildschirme angeschlossen")
     fn pruefen(&self) -> Vec<(&'static str, String)>;
     fn deaktivieren(&self);
+    /// Zustände, bei denen der Server die Prüfung anhält, bis sie behoben sind (von `pruefen` festgestellt):
+    /// «zweitbild» (zweiter oder gespiegelter Bildschirm, Beamer, Aufnahmegerät am Bildschirmausgang), «vm» (virtuelle Maschine)
+    fn blockieren(&self) -> Vec<&'static str> { vec![] }
 }
 
 #[cfg(windows)] mod windows;
 #[cfg(windows)] pub mod desktop;
-#[cfg(windows)] mod echtheit_win;
+#[cfg(windows)] pub mod echtheit_win;
+#[cfg(windows)] pub mod richtlinien_win;
 #[cfg(target_os = "macos")] mod macos;
 #[cfg(not(any(windows, target_os = "macos")))] mod andere;
 

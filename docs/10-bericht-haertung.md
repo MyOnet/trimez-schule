@@ -83,3 +83,17 @@ Die Seite sagt ausdrücklich: Hinweise, keine Beweise. Die Zeit des Geräts zäh
 2. **Code-Signatur** (Windows und Mac), danach `LERNUMGEBUNG_SIGNATUR=pflicht`.
 3. **Apples Prüfungsschnittstelle (AAC)** beantragen.
 4. **Unabhängiger Sicherheitstest**, bevor Schulen damit wichtige Prüfungen schreiben.
+
+## Nachtrag Dezember 2026: weitere Härtung
+
+| Lücke | Was jetzt gilt | Was bleibt |
+|---|---|---|
+| Versionsschlüssel steckt in der App | Jede Installation holt nach der Anmeldung einen eigenen **Geräteschlüssel** (pro Gerät und Person, unter Windows mit DPAPI gespeichert). Prüfungsanfragen brauchen beide Signaturen. Neu-Anmeldung eines Geräts während der Prüfung erscheint bei der Aufsicht; die Lehrperson kann ein Gerät sperren. Schalter: `LERNUMGEBUNG_GERAETESCHLUESSEL` (Produktion: `pflicht`). | Wer die App nachbaut **und** mit dem eigenen Konto anmeldet, bekommt einen eigenen Geräteschlüssel. Ganz schliessen lässt sich das nur mit Hardware-Nachweis (TPM) oder schuleigenen Geräten im Kiosk-Betrieb. |
+| Verbotene Programme nur am Namen | Unter Windows zusätzlich **OriginalFilename und InternalName** aus der Programmdatei: Ein umbenanntes AnyDesk fällt auf. | macOS prüft weiter nur den Namen. Wer die Versionsangaben selbst fälscht, kommt durch. |
+| Strg+Alt+Entf | Während der Prüfung **leert die App das Menü** über Benutzer-Richtlinien (Task-Manager, Sperren, Abmelden, Kennwort ändern), danach und nach einem Absturz beim nächsten Start wieder hergestellt. Läuft der Task-Manager trotzdem, wird er beendet und gemeldet. | Das Menü selbst und der Ein/Aus-Knopf bleiben; das kann keine App ändern. |
+| Virtuelle Maschine nur gemeldet | Zusätzlich Festplatten- und Grafikkarten-Namen. Starke Hinweise **halten die Prüfung an** (Server: `LERNUMGEBUNG_VM=melden` schaltet zurück auf nur melden). | Eine gut getarnte VM bleibt unerkannt. |
+| Programme mit Administratorrechten | Lässt sich ein verbotenes Programm nicht beenden, **hält der Server die Prüfung an**, bis es geschlossen ist. | — |
+| Hardware | **Gespiegelte Bildschirme** (Beamer, Aufnahmegerät am HDMI-Ausgang) werden erkannt und halten die Prüfung an, wie ein zweiter Bildschirm. | Handy, Smartwatch, Kamera im Raum: nur Aufsicht hilft. |
+| Signatur | Build kann jetzt auch mit SSL.com eSigner signieren (für Einzelpersonen), siehe `anleitung-code-signatur.md`. | Braucht ein gekauftes Zertifikat. |
+
+Getestet: Server mit `tests/lernumgebung.test.mjs` (Geräteschlüssel, Sperren, Meldungen); App für Windows kompiliert (`cargo check --target x86_64-pc-windows-gnu`), Kern-Tests grün. Die macOS-Teile sind nur auf Syntax geprüft und müssen auf einem Mac gebaut werden.

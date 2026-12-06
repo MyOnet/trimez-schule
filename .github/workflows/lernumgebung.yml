@@ -6,6 +6,7 @@
 #     a) Azure Artifact Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET (Secrets)
 #        und als Variablen AZURE_SIGN_ENDPOINT (z. B. https://weu.codesigning.azure.net), AZURE_SIGN_ACCOUNT, AZURE_SIGN_PROFILE
 #     b) Zertifikat als PFX: WINDOWS_CERT_PFX (base64), WINDOWS_CERT_PASSWORD
+#     c) SSL.com eSigner (Cloud, auch für Einzelpersonen): ESIGNER_USERNAME, ESIGNER_PASSWORD, ESIGNER_CREDENTIAL_ID, ESIGNER_TOTP_SECRET
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID   Signatur und Beglaubigung macOS
 name: Lernumgebung
 on:
@@ -53,6 +54,7 @@ jobs:
           AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
           WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
         run: |
           $w = $null
           if ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGN_ACCOUNT) {
@@ -71,6 +73,11 @@ jobs:
             "SIGNATUR_ART=pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             "WIN_THUMB=$($z.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             Write-Host "Signatur: Zertifikat $($z.Subject)"
+          } elseif ($env:ESIGNER_USERNAME) {
+            $skript = (Resolve-Path ../signatur/esigner.ps1).Path
+            $w = @{ signCommand = "pwsh -NoProfile -File $skript %1" }
+            "SIGNATUR_ART=esigner" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "Signatur: SSL.com eSigner"
           } else {
             Write-Host "::warning::Keine Code-Signatur eingerichtet. Windows zeigt beim ersten Start eine SmartScreen-Warnung."
           }
@@ -89,6 +96,10 @@ jobs:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -107,6 +118,10 @@ jobs:
           AZURE_SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
           AZURE_SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
           AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
         run: |
           $nsis = Get-ChildItem ../target/${{ matrix.ziel }}/release/bundle/nsis/*.exe | Select-Object -First 1
           if (-not $nsis) { throw "Das NSIS-Installationsprogramm fehlt." }
@@ -121,6 +136,9 @@ jobs:
           } elseif ($env:SIGNATUR_ART -eq "pfx") {
             $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
             & $signtool.FullName sign /sha1 $env:WIN_THUMB /fd sha256 /tr http://timestamp.digicert.com /td sha256 $aus
+          } elseif ($env:SIGNATUR_ART -eq "esigner") {
+            pwsh -NoProfile -File ../signatur/esigner.ps1 $aus
+            if ($LASTEXITCODE -ne 0) { throw "Setup liess sich nicht signieren." }
           }
           Write-Host "Setup: $aus"
       - uses: actions/upload-artifact@v4

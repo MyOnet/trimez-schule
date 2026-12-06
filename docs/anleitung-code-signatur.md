@@ -20,6 +20,18 @@ Microsoft prüft die Firma und signiert in der Cloud. Für Organisationen in der
    - Variables: `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`
 7. Workflow «Lernumgebung» neu starten. Im Protokoll steht «Signatur: Azure Artifact Signing».
 
+### Ohne Firma: SSL.com eSigner (Cloud-Signatur für Einzelpersonen)
+
+Azure Artifact Signing nimmt Einzelpersonen nur aus den USA und Kanada an. Ohne Firma geht es mit einem Zertifikat «IV Code Signing» (Individual Validation, Ausweis genügt) von SSL.com und deren Cloud-Dienst eSigner. Kosten: Zertifikat und eSigner-Abo, aktuelle Preise auf ssl.com. Der Weg ist im Build eingebaut, aber noch nie mit einem echten Zertifikat gelaufen: beim ersten Mal das Protokoll lesen.
+
+1. Auf ssl.com «IV Code Signing» mit Schlüsselablage **eSigner** bestellen und die Identität bestätigen (Ausweis).
+2. Im SSL.com-Konto unter dem Zertifikat **eSigner** einrichten: Credential-ID notieren und das TOTP-Geheimnis (für automatische Signaturen) anzeigen lassen.
+3. In GitHub unter *Settings → Secrets and variables → Actions* die Secrets `ESIGNER_USERNAME`, `ESIGNER_PASSWORD`, `ESIGNER_CREDENTIAL_ID`, `ESIGNER_TOTP_SECRET` eintragen. Du selbst, nicht im Chat.
+4. Workflow «Lernumgebung» neu starten. Im Protokoll steht «Signatur: SSL.com eSigner».
+5. Sobald die erste signierte Version verteilt ist, auf dem Server `LERNUMGEBUNG_SIGNATUR=pflicht` setzen: Dann schreibt nur noch die unveränderte, signierte App Prüfungen.
+
+Gründest du später eine Firma, ist Azure Artifact Signing günstiger; dann die eSigner-Secrets löschen.
+
 ### Alternativ: eigenes Zertifikat als PFX
 
 Nur falls bereits ein exportierbares Zertifikat vorhanden ist.

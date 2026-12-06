@@ -66,17 +66,32 @@ pub async fn weiterleiten(app: &tauri::AppHandle, anfrage: http::Request<Vec<u8>
     if crate::ENTWICKLUNG && pfad.starts_with("/__einrichten") { return einrichten_seite(""); }
     let ziel = format!("{}{}", server(), pfad);
     let methode = reqwest::Method::from_bytes(anfrage.method().as_str().as_bytes()).unwrap_or(reqwest::Method::GET);
-    let mut r = z.client.request(methode.clone(), &ziel);
-    for (k, v) in anfrage.headers() { if DURCHREICHEN.contains(&k.as_str()) { r = r.header(k.as_str(), v.as_bytes()); } }
-    if pfad.starts_with("/api/") {
-        let zeit = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-        let sperre = z.sperre_text();
-        let konfig = z.konfig_wert.lock().unwrap().clone();
-        let sig = signieren(&z.schluessel, &Anfrage { methode: methode.as_str(), pfad: &pfad, zeit_ms: zeit, geraet: &z.geraet, sperre: &sperre, konfig: &konfig, koerper: anfrage.body() });
-        r = r.header("x-lu-version", crate::VERSION).header("x-lu-plattform", crate::PLATTFORM).header("x-lu-geraet", &z.geraet)
-            .header("x-lu-zeit", zeit.to_string()).header("x-lu-sperre", sperre).header("x-lu-konfig", konfig).header("x-lu-signatur", sig);
-    }
-    let antwort = match r.body(anfrage.body().clone()).send().await {
+    let api = pfad.starts_with("/api/");
+    let mut versuch = 0;
+    let gesendet = loop {
+        let mut r = z.client.request(methode.clone(), &ziel);
+        for (k, v) in anfrage.headers() { if DURCHREICHEN.contains(&k.as_str()) { r = r.header(k.as_str(), v.as_bytes()); } }
+        if api {
+            let zeit = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            let sperre = z.sperre_text();
+            let konfig = z.konfig_wert.lock().unwrap().clone();
+            let a = Anfrage { methode: methode.as_str(), pfad: &pfad, zeit_ms: zeit, geraet: &z.geraet, sperre: &sperre, konfig: &konfig, koerper: anfrage.body() };
+            let sig = signieren(&z.schluessel, &a);
+            if let Some(g) = crate::geraeteschluessel::signatur(&z, &a) { r = r.header("x-lu-geraet-signatur", g); }
+            r = r.header("x-lu-version", crate::VERSION).header("x-lu-plattform", crate::PLATTFORM).header("x-lu-geraet", &z.geraet)
+                .header("x-lu-zeit", zeit.to_string()).header("x-lu-sperre", sperre).header("x-lu-konfig", konfig).header("x-lu-signatur", sig);
+        }
+        let g = r.body(anfrage.body().clone()).send().await;
+        // Server verlangt einen (neuen) Geräteschlüssel: holen und die Anfrage einmal wiederholen
+        if let Ok(a) = &g {
+            if api && versuch == 0 && a.status().as_u16() == 403 && a.headers().get("x-lu-registrieren").is_some_and(|v| v == "1") {
+                versuch += 1;
+                if crate::geraeteschluessel::registrieren(&z).await { continue; }
+            }
+        }
+        break g;
+    };
+    let antwort = match gesendet {
         Ok(a) => a,
         Err(e) => {
             crate::protokoll(&format!("{methode} {pfad}: {e}"));
