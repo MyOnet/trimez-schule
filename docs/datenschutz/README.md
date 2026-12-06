@@ -22,6 +22,9 @@
 | [datenschutzhinweise.md](datenschutzhinweise.md) | Information für Schülerinnen, Schüler und Eltern (Vorlage, die Schule veröffentlicht sie) |
 | [fragen-der-schulen.md](fragen-der-schulen.md) | Die Fragen, die Schulen und Datenschutzstellen stellen, mit Antworten |
 | [offene-punkte.md](offene-punkte.md) | Was vor dem ersten Vertrag mit echten Daten noch erledigt werden muss |
+| [verschwiegenheit.md](verschwiegenheit.md) | Verschwiegenheitserklärung für alle mit Zugang |
+| [rechtsform.md](rechtsform.md) | Entscheidungshilfe: Einzelunternehmen oder GmbH |
+| [../betrieb-infomaniak.md](../betrieb-infomaniak.md) | Betrieb bei Infomaniak: Server, Objektspeicher, Sicherung, Überwachung |
 
 ## In RESCOOL eingebaut
 
