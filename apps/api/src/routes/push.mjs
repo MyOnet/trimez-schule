@@ -8,7 +8,7 @@ export default async function (app) {
   app.get("/api/push", geschuetzt(async (req, res, q) => {
     const [w] = await q("SELECT aus, vorschau FROM push_wahl WHERE person_id = $1", [req.ctx.personId]);
     const abos = await q("SELECT endpoint, geraet, erstellt_am, zuletzt_ok FROM push_abo WHERE person_id = $1 ORDER BY erstellt_am", [req.ctx.personId]);
-    return { verfuegbar: pushVerfuegbar(), schluessel: pushSchluessel(), gruppen: PUSH_GRUPPEN, aus: w ? w.aus : [], vorschau: w ? w.vorschau : true,
+    return { verfuegbar: pushVerfuegbar(), schluessel: pushSchluessel(), gruppen: PUSH_GRUPPEN, aus: w ? w.aus : [], vorschau: w ? w.vorschau : false,
       geraete: abos.map((a) => ({ endpoint: a.endpoint, geraet: a.geraet, erstellt_am: a.erstellt_am, zuletzt_ok: a.zuletzt_ok })) };
   }, { konto: true }));
   app.post("/api/push/abo", geschuetzt(async (req, res, q) => {
@@ -34,8 +34,8 @@ export default async function (app) {
     const b = req.body || {};
     const aus = (Array.isArray(b.aus) ? b.aus : []).filter((g) => g in PUSH_GRUPPEN);
     await q(`INSERT INTO push_wahl (person_id, aus, vorschau) VALUES ($1,$2,$3) ON CONFLICT (person_id) DO UPDATE SET aus = EXCLUDED.aus, vorschau = EXCLUDED.vorschau`,
-      [req.ctx.personId, aus, b.vorschau !== false]);
-    return { aus, vorschau: b.vorschau !== false };
+      [req.ctx.personId, aus, b.vorschau === true]);
+    return { aus, vorschau: b.vorschau === true };
   }, { konto: true }));
   app.post("/api/push/test", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, geschuetzt(async (req, res, q) => {
     const n = await pushVormerken(q, [req.ctx.personId], { art: "test", titel: "RESCOOL", text: "So sehen Benachrichtigungen auf diesem Gerät aus.", link: "/konto" });

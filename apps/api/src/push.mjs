@@ -32,7 +32,7 @@ export const testSender = (f) => { senderFuerTest = f; };
  */
 export async function pushVormerken(q, personen, { art, titel, text = "", link = "" }) {
   if ((!an && !senderFuerTest) || !personen.length) return 0;
-  const abos = await q(`SELECT a.id, a.person_id, a.endpoint, a.p256dh, a.auth, coalesce(w.aus, '{}') AS aus, coalesce(w.vorschau, true) AS vorschau
+  const abos = await q(`SELECT a.id, a.person_id, a.endpoint, a.p256dh, a.auth, coalesce(w.aus, '{}') AS aus, coalesce(w.vorschau, false) AS vorschau
     FROM push_abo a LEFT JOIN push_wahl w ON w.person_id = a.person_id WHERE a.person_id = ANY($1)`, [[...new Set(personen)]]);
   const g = gruppeVon(art);
   const ziel = abos.filter((a) => !a.aus.includes(g));

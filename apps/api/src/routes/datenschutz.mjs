@@ -9,7 +9,7 @@ import { id } from "../hilfen.mjs";
 
 // Geheimnisse und technische Werte gehören nicht in die Auskunft
 const GEHEIM = /hash|geheim|token|passwort|schluessel_wert|ip_hash/i;
-const FRISTEN = ["ausgetretene_monate", "pruefungsprotokoll_monate", "protokoll_monate", "nachrichten_monate", "mitteilungen_monate"];
+const FRISTEN = ["ausgetretene_monate", "pruefungsprotokoll_monate", "protokoll_monate", "nachrichten_monate", "mitteilungen_monate", "anlass_notfall_monate", "ausgleich_monate", "beobachtungen_monate"];
 
 let verweiseCache = null;
 async function verweise(q) {

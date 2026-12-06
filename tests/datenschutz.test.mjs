@@ -81,3 +81,62 @@ describe("Löschfristen", () => {
     await c.end();
   });
 });
+
+describe("Löschfristen für heikle Angaben (Dezember 2026)", () => {
+  it("Notfallangaben nach dem Lager, abgelaufener Nachteilsausgleich, alte Beobachtungen, Feedback-Teilnahme nach Schluss", async () => {
+    const [lea1] = await sql("SELECT id FROM person WHERE email = 'lea.ammann.26001@schueler.seeufer.test'");
+    const [kel] = await sql("SELECT id FROM person WHERE email = 'admin@seeufer.test'");
+    // Lager, das vor drei Monaten zu Ende ging, mit Notfallkontakt und Allergiehinweis
+    const [a] = await sql(`INSERT INTO anlass (schule_id, art, titel, von, bis, klassen, erstellt_von) VALUES ($1,'lager','Altes Lager', current_date - 100, current_date - 95, '{}', $2) RETURNING id`, [schule.id, kel.id]);
+    await sql(`INSERT INTO anlass_teilnahme (schule_id, anlass_id, person_id, einwilligung, notfallkontakt, hinweis) VALUES ($1,$2,$3,'ja','Mutter 079 000 00 00','Nussallergie')`, [schule.id, a.id, lea1.id]);
+    // Nachteilsausgleich, seit einem Jahr abgelaufen
+    await sql(`INSERT INTO nachteilsausgleich (schule_id, person_id, zeit_prozent, gueltig_bis, erfasst_von) VALUES ($1,$2,25,current_date - 400,$3)
+      ON CONFLICT (person_id) DO UPDATE SET gueltig_bis = EXCLUDED.gueltig_bis`, [schule.id, lea1.id, kel.id]);
+    // Beobachtung von vor zwei Jahren
+    const [u] = await sql("SELECT u.id FROM unterricht u JOIN klasse_schueler ks ON ks.klasse_id = u.klasse_id WHERE ks.person_id = $1 LIMIT 1", [lea1.id]);
+    await sql(`INSERT INTO beobachtung (schule_id, unterricht_id, schueler_id, datum, wert, erfasst_von) VALUES ($1,$2,$3,current_date - 800,1,$4)`, [schule.id, u.id, lea1.id, kel.id]);
+    // Geschlossene Umfrage mit Teilnahme
+    const [f] = await sql(`INSERT INTO umfrage (schule_id, unterricht_id, erstellt_von, titel, fragen, offen_bis) VALUES ($1,$2,$3,'Alt','[]',current_date - 1) RETURNING id`, [schule.id, u.id, kel.id]);
+    await sql("INSERT INTO umfrage_teilnahme (schule_id, umfrage_id, person_id) VALUES ($1,$2,$3)", [schule.id, f.id, lea1.id]);
+
+    const v = (await w.get("/api/verwaltung/datenschutz", admin)).json();
+    expect(v.vorschau.notfalldaten).toBeGreaterThanOrEqual(1);
+    expect(v.vorschau.nachteilsausgleich).toBeGreaterThanOrEqual(1);
+    expect(v.vorschau.beobachtungen).toBeGreaterThanOrEqual(1);
+    const rr = await w.send("POST", "/api/verwaltung/datenschutz/aufraeumen", admin, {}); const r = rr.json();
+    expect(r.notfalldaten).toBeGreaterThanOrEqual(1);
+
+    const [t] = await sql("SELECT notfallkontakt, hinweis, einwilligung FROM anlass_teilnahme WHERE anlass_id = $1", [a.id]);
+    expect(t).toEqual({ notfallkontakt: "", hinweis: "", einwilligung: "ja" });
+    expect(await sql("SELECT 1 FROM nachteilsausgleich WHERE person_id = $1", [lea1.id])).toHaveLength(0);
+    expect(await sql("SELECT 1 FROM beobachtung WHERE datum < current_date - 700 AND schueler_id = $1", [lea1.id])).toHaveLength(0);
+    expect(await sql("SELECT 1 FROM umfrage_teilnahme WHERE umfrage_id = $1", [f.id])).toHaveLength(0);
+  });
+
+  it("neue Fristen lassen sich einstellen", async () => {
+    const r = await w.send("PATCH", "/api/verwaltung/datenschutz", admin, { anlass_notfall_monate: 2, ausgleich_monate: 0, beobachtungen_monate: 24 });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().fristen).toMatchObject({ anlass_notfall_monate: 2, ausgleich_monate: 0, beobachtungen_monate: 24 });
+  });
+
+  it("Push zeigt den Inhalt auf dem Sperrbildschirm erst, wenn man es einschaltet", async () => {
+    await sql("DELETE FROM push_wahl WHERE person_id = (SELECT id FROM person WHERE email = 'lea.ammann.26001@schueler.seeufer.test')");
+    expect((await w.get("/api/push", lea)).json().vorschau).toBe(false);
+  });
+
+  it("Bemerkung zum Nachteilsausgleich sehen nur Klassenlehrperson und Leitung", async () => {
+    const [lea1] = await sql("SELECT id FROM person WHERE email = 'lea.ammann.26001@schueler.seeufer.test'");
+    expect((await w.send("PUT", `/api/nachteilsausgleich/${lea1.id}`, admin, { zeit_prozent: 25, bemerkung: "nur für KLP" })).statusCode).toBe(200);
+    const [kl] = await sql("SELECT k.id, k.klassenlehrperson_id FROM klasse k JOIN klasse_schueler ks ON ks.klasse_id = k.id JOIN schuljahr j ON j.id = k.schuljahr_id AND j.aktiv WHERE ks.person_id = $1 LIMIT 1", [lea1.id]);
+    const [anderer] = await sql(`SELECT p.email FROM unterricht_lp ul JOIN unterricht u ON u.id = ul.unterricht_id JOIN person p ON p.id = ul.person_id
+      JOIN konto ko ON ko.person_id = p.id AND ko.art = 'lokal' WHERE u.klasse_id = $1 AND p.id <> $2 LIMIT 1`, [kl.id, kl.klassenlehrperson_id]);
+    if (!anderer) return; // Testdaten ohne zweite Lehrperson in der Klasse
+    const lp2 = await w.anmelden(anderer.email);
+    const liste = (await w.get(`/api/nachteilsausgleich?klasse_id=${kl.id}`, lp2)).json();
+    const z = liste.find((x) => x.id === lea1.id);
+    expect(z.zeit_prozent).toBe(25);
+    expect(z.bemerkung).toBe(null);
+    const leitung = (await w.get(`/api/nachteilsausgleich?klasse_id=${kl.id}`, admin)).json().find((x) => x.id === lea1.id);
+    expect(leitung.bemerkung).toBe("nur für KLP");
+  });
+});

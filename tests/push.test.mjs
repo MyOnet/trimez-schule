@@ -49,6 +49,14 @@ describe("Push", () => {
     expect((await w.send("POST", `/api/pulse/${g.id}/nachrichten`, keller, { text: "Bitte morgen das Buch mitbringen." })).statusCode).toBe(200);
     await warten();
     expect(erhalten.map((a) => a.person_id)).toEqual([leaId]);
+    // Voreinstellung: kein Inhalt auf dem Sperrbildschirm
+    expect(erhalten[0].inhalt).toMatchObject({ titel: "Neue Nachricht in PULSE", url: `/s/seeufer/pulse/${g.id}` });
+    expect(JSON.stringify(erhalten[0].inhalt)).not.toMatch(/Buch/);
+    // eingeschaltet: Absender und Text
+    await w.send("PUT", "/api/push/wahl", lea, { aus: [], vorschau: true });
+    erhalten.length = 0;
+    await w.send("POST", `/api/pulse/${g.id}/nachrichten`, keller, { text: "Bitte morgen das Buch mitbringen." });
+    await warten();
     expect(erhalten[0].inhalt).toMatchObject({ titel: "Martin Keller", text: "Bitte morgen das Buch mitbringen.", url: `/s/seeufer/pulse/${g.id}` });
   });
 

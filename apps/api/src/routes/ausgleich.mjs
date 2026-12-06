@@ -1,5 +1,5 @@
 // Nachteilsausgleich: Massnahmen pro Schülerin oder Schüler, die in jeder Prüfung von selbst gelten.
-//   Erfassen: Administration, Schulleitung, Klassenlehrperson. Sehen: auch die Lehrpersonen, die die Person unterrichten.
+//   Erfassen: Administration, Schulleitung, Klassenlehrperson. Sehen: auch die Lehrpersonen, die die Person unterrichten (ohne Bemerkung).
 //   Gespeichert werden nur die Massnahmen (mehr Zeit, Rechner, grössere Schrift, Vorlesen, Pausen, separater Raum),
 //   keine Diagnosen. Beim Beginn einer Prüfung wird der Zeitzuschlag berechnet und im Versuch festgehalten.
 import { geschuetzt } from "../sitzung.mjs";
@@ -39,7 +39,8 @@ export default async function (app) {
       WHERE p.status = 'aktiv' AND ($1::uuid IS NULL OR k.id = $1) AND ($2::uuid[] IS NULL OR k.id = ANY($2))
         AND ($1::uuid IS NOT NULL OR a.person_id IS NOT NULL)
       ORDER BY k.name, p.nachname, p.vorname`, [klasse, klassen, req.ctx.personId]);
-    return rows.map((r) => ({ ...r, bearbeiten: leitung(req.ctx) || r.klp, aktiv: !!r.zeit_prozent || MASSNAHMEN.some((m) => r[m]) }));
+    // Die Bemerkung sehen nur, die erfassen dürfen (Klassenlehrperson, Leitung). Die anderen Lehrpersonen brauchen nur die Massnahmen.
+    return rows.map((r) => { const bearbeiten = leitung(req.ctx) || r.klp; return { ...r, bemerkung: bearbeiten ? r.bemerkung : null, bearbeiten, aktiv: !!r.zeit_prozent || MASSNAHMEN.some((m) => r[m]) }; });
   }));
 
   app.put("/api/nachteilsausgleich/:pid", geschuetzt(async (req, res, q) => {

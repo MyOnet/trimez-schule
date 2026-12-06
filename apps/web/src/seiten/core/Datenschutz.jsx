@@ -9,8 +9,11 @@ const FRISTEN = [
   ["protokoll_monate", "Änderungsprotokoll", "Wer hat wann was geändert."],
   ["nachrichten_monate", "Nachrichten in PULSE", ""],
   ["mitteilungen_monate", "Mitteilungen (Glocke)", ""],
+  ["anlass_notfall_monate", "Notfallkontakte und Hinweise zu Lagern", "nach dem Ende des Anlasses. Teilnahme und Bezahlung bleiben."],
+  ["ausgleich_monate", "Nachteilsausgleich", "nach Ablauf der Gültigkeit. Ohne Ablaufdatum bleibt er bis zum Austritt."],
+  ["beobachtungen_monate", "Beobachtungen für die mündliche Note", "nach dem Datum der Beobachtung. Die Noten bleiben."],
 ];
-const ERGEBNIS = { personen_geloescht: "Personen gelöscht", personen_anonymisiert: "Personen anonymisiert", pruefungsprotokoll: "Prüfungseingaben", protokoll: "Protokolleinträge", nachrichten: "Nachrichten", mitteilungen: "Mitteilungen" };
+const ERGEBNIS = { personen_geloescht: "Personen gelöscht", personen_anonymisiert: "Personen anonymisiert", pruefungsprotokoll: "Prüfungseingaben", protokoll: "Protokolleinträge", nachrichten: "Nachrichten", mitteilungen: "Mitteilungen", notfalldaten: "Notfallangaben", nachteilsausgleich: "Nachteilsausgleiche", beobachtungen: "Beobachtungen" };
 const zusammenfassen = (e) => Object.entries(e || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${ERGEBNIS[k] || k}`).join(", ") || "nichts";
 
 export default function Datenschutz() {
