@@ -151,3 +151,41 @@ describe("KI-Schalter der Schule", () => {
     await w.send("PUT", "/api/verwaltung/datenschutz/ki", admin, { erlaubt: true });
   });
 });
+
+describe("Zugriffe durch RESCOOL und Dateien im Speicher", () => {
+  it("Zugriff wird festgehalten, die Schule sieht ihn und kann ihn nicht ändern", async () => {
+    const root = new URL("..", import.meta.url).pathname;
+    execSync(`node scripts/zugriff.mjs --schule seeufer --person "Test Betrieb" --grund "Fehler beim Notenexport prüfen" --umfang "Notenexport 4a"`, { cwd: root });
+    const d = (await w.get("/api/verwaltung/datenschutz", admin)).json();
+    expect(d.zugriffe[0]).toMatchObject({ person: "Test Betrieb", grund: "Fehler beim Notenexport prüfen", umfang: "Notenexport 4a" });
+    const m = await sql("SELECT 1 FROM mitteilung WHERE art = 'datenschutz' AND titel = 'Zugriff durch RESCOOL'");
+    expect(m.length).toBeGreaterThan(0);
+    // die App darf die Liste nur lesen
+    const app = new (await import("pg")).default.Client({ connectionString: "postgres://schule_app:dev-app@localhost/schule" });
+    await app.connect();
+    await expect(app.query("DELETE FROM betriebszugriff")).rejects.toThrow(/permission denied/);
+    await app.end();
+  });
+
+  it("gelöschte Dateien verschwinden auch im Speicher", async () => {
+    const fs = await import("node:fs/promises");
+    const { speicher, neuerKey } = await import("../apps/api/src/material/speicher.mjs");
+    const key = neuerKey(schule.id);
+    await speicher.ablegen(key, Buffer.from("geheim"), "text/plain");
+    const [f] = await sql(`INSERT INTO datei (schule_id, bezug_typ, bezug_id, name, mime, groesse, sha256, speicher_key)
+      VALUES ($1, 'laufwerk', gen_random_uuid(), 'a.txt', 'text/plain', 6, 'x', $2) RETURNING id`, [schule.id, key]);
+    await sql("DELETE FROM datei WHERE id = $1", [f.id]);
+    expect(await sql("SELECT 1 FROM speicher_loeschliste WHERE speicher_key = $1", [key])).toHaveLength(1);
+    const r = (await w.send("POST", "/api/verwaltung/datenschutz/aufraeumen", admin, {})).json();
+    expect(r.dateien).toBeGreaterThanOrEqual(1);
+    expect(await sql("SELECT 1 FROM speicher_loeschliste WHERE speicher_key = $1", [key])).toHaveLength(0);
+    await expect(speicher.lesen(key)).rejects.toThrow();
+  });
+});
+
+describe("Überwachung", () => {
+  it("/api/gesund antwortet ohne Anmeldung", async () => {
+    const r = await w.get("/api/gesund");
+    expect(r.statusCode).toBe(200); expect(r.json()).toEqual({ ok: true });
+  });
+});

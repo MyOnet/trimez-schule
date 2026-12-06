@@ -13,7 +13,7 @@ const FRISTEN = [
   ["ausgleich_monate", "Nachteilsausgleich", "nach Ablauf der Gültigkeit. Ohne Ablaufdatum bleibt er bis zum Austritt."],
   ["beobachtungen_monate", "Beobachtungen für die mündliche Note", "nach dem Datum der Beobachtung. Die Noten bleiben."],
 ];
-const ERGEBNIS = { personen_geloescht: "Personen gelöscht", personen_anonymisiert: "Personen anonymisiert", pruefungsprotokoll: "Prüfungseingaben", protokoll: "Protokolleinträge", nachrichten: "Nachrichten", mitteilungen: "Mitteilungen", notfalldaten: "Notfallangaben", nachteilsausgleich: "Nachteilsausgleiche", beobachtungen: "Beobachtungen" };
+const ERGEBNIS = { personen_geloescht: "Personen gelöscht", personen_anonymisiert: "Personen anonymisiert", pruefungsprotokoll: "Prüfungseingaben", protokoll: "Protokolleinträge", nachrichten: "Nachrichten", mitteilungen: "Mitteilungen", notfalldaten: "Notfallangaben", nachteilsausgleich: "Nachteilsausgleiche", beobachtungen: "Beobachtungen", dateien: "Dateien im Speicher" };
 const zusammenfassen = (e) => Object.entries(e || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${ERGEBNIS[k] || k}`).join(", ") || "nichts";
 
 export default function Datenschutz() {
@@ -61,6 +61,17 @@ export default function Datenschutz() {
         onChange={async (e) => { setBusy(true); try { await api("/api/verwaltung/datenschutz/ki", { methode: "PUT", daten: { erlaubt: e.target.checked } }); zeige(e.target.checked ? "KI erlaubt" : "KI gesperrt"); z.neu(); } catch (x) { zeige(x.message, true); } setBusy(false); }} />
         KI für die ganze Schule erlauben</label>
       {!d.ki.eingerichtet && <p className="leise">Auf diesem Server ist keine KI eingerichtet. Die Einstellung gilt, sobald sie eingerichtet ist.</p>}
+    </div>
+
+    <div className="core-weg">
+      <div className="core-weg-kopf"><b>Zugriffe durch RESCOOL</b></div>
+      <p>Muss das RESCOOL-Team für den Betrieb oder auf Ihre Anfrage hin Daten Ihrer Schule ansehen, steht es hier: wann, wer, warum und welche Daten. Die Liste kann niemand an der Schule ändern.</p>
+      {d.zugriffe.length === 0 ? <p className="leise">Bisher keine Zugriffe.</p> :
+        <ul className="core-zugriffe">{d.zugriffe.map((z, i) => <li key={i}>
+          <b>{new Date(z.zeit).toLocaleString("de-CH", { dateStyle: "medium", timeStyle: "short" })}, {z.person}</b>
+          <span>{z.grund}{z.anfrage_von ? ` (Anfrage von ${z.anfrage_von})` : ""}</span>
+          {z.umfang && <small className="leise">{z.umfang}</small>}
+        </li>)}</ul>}
     </div>
 
     <div className="core-weg">

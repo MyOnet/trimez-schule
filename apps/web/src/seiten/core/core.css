@@ -281,3 +281,5 @@
 .na-mass { border: 1px solid var(--linie); border-radius: 12px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .na-mass legend { font-weight: 700; font-size: .88rem; padding: 0 4px; }
 .na-mass label { display: flex; gap: 6px; align-items: center; font-size: .92rem; }
+.core-zugriffe { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.core-zugriffe li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--flaeche); border: 1px solid var(--linie); font-size: .92rem; }

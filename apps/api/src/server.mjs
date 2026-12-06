@@ -39,6 +39,11 @@ export async function bauen({ log = false } = {}) {
     return res.status(500).send({ fehler: "Es ist ein Fehler aufgetreten. Bitte nochmals versuchen." });
   });
 
+  // Für die Überwachung: antwortet nur mit 200, wenn auch die Datenbank erreichbar ist. Keine Daten.
+  app.get("/api/gesund", async (req, res) => {
+    try { await (await import("./db.mjs")).sql("SELECT 1"); return { ok: true }; }
+    catch { res.code(503); return { ok: false }; }
+  });
   await app.register((await import("./routes/anmeldung.mjs")).default);
   await app.register((await import("./routes/verwaltung.mjs")).default);
   await app.register((await import("./routes/import.mjs")).default);

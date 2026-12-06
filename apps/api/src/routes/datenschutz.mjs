@@ -7,6 +7,7 @@ import { protokolliere } from "../protokoll.mjs";
 import { pruefe } from "@schule/shared";
 import { id } from "../hilfen.mjs";
 import { kiVerfuegbar } from "../pruefung/umwandeln.mjs";
+import { speicher } from "../material/speicher.mjs";
 
 // Geheimnisse und technische Werte gehören nicht in die Auskunft
 const GEHEIM = /hash|geheim|token|passwort|schluessel_wert|ip_hash/i;
@@ -45,10 +46,27 @@ export async function datenAuskunft(q, pid) {
 }
 const dateiname = (p) => `daten-${String(p.vorname + "-" + p.nachname).toLowerCase().normalize("NFD").replace(/[^a-z0-9-]/g, "")}-${new Date().toISOString().slice(0, 10)}.json`;
 
+/** Dateien im Speicher löschen, deren Einträge in der Datenbank weg sind (Liste aus dem Trigger speicher_vormerken) */
+export async function speicherAufraeumen(q, max = 500) {
+  // Papierkorb: als gelöscht markierte Dateien nach 30 Tagen endgültig entfernen (der Inhalt ist schon weg)
+  await q("DELETE FROM datei WHERE geloescht_am IS NOT NULL AND geloescht_am < now() - interval '30 days'");
+  const liste = await q("SELECT speicher_key FROM speicher_loeschliste ORDER BY zeit LIMIT $1", [max]);
+  let n = 0;
+  for (const { speicher_key } of liste) {
+    try { await speicher.loeschen(speicher_key); } catch (e) { if (!/Ungültiger Dateischlüssel/.test(e.message)) continue; }
+    await q("DELETE FROM speicher_loeschliste WHERE speicher_key = $1", [speicher_key]);
+    n++;
+  }
+  return n;
+}
+
 export async function datenschutzLauf(log) {
   try {
     const faellig = (await sql("SELECT datenschutz_faellig() AS id")).rows;
-    for (const { id: sid } of faellig) await mitSchule(sid, (q) => q("SELECT datenschutz_aufraeumen($1, false)", [sid]));
+    for (const { id: sid } of faellig) await mitSchule(sid, async (q) => {
+      await q("SELECT datenschutz_aufraeumen($1, false)", [sid]);
+      await speicherAufraeumen(q);
+    });
   } catch (e) { log && log.error({ err: e }, "Datenschutz: Aufräumen fehlgeschlagen"); }
 }
 
@@ -87,7 +105,8 @@ export default async function routes(app) {
     const [a] = await q("SELECT count(*)::int AS n FROM person WHERE status = 'ausgetreten'");
     // KI: auf dem Server eingerichtet (Schlüssel) und von der Schule erlaubt
     const e = s.einstellungen || {};
-    return { fristen: s.datenschutz, zuletzt: s.datenschutz_zuletzt, ergebnis: s.datenschutz_ergebnis, vorschau: v.v, ausgetreten: a.n,
+    const zugriffe = await q("SELECT zeit, person, grund, umfang, anfrage_von FROM betriebszugriff ORDER BY zeit DESC LIMIT 100");
+    return { zugriffe, fristen: s.datenschutz, zuletzt: s.datenschutz_zuletzt, ergebnis: s.datenschutz_ergebnis, vorschau: v.v, ausgetreten: a.n,
       ki: { erlaubt: e.ki !== false, eingerichtet: kiVerfuegbar({}) } };
   }));
   app.patch("/api/verwaltung/datenschutz", geschuetzt(async (req, res, q) => {
@@ -117,6 +136,7 @@ export default async function routes(app) {
   app.post("/api/verwaltung/datenschutz/aufraeumen", geschuetzt(async (req, res, q) => {
     pruefe(req.ctx, "schule.einstellungen");
     const [r] = await q("SELECT datenschutz_aufraeumen(aktuelle_schule(), false) AS v");
-    return r.v;
+    const dateien = await speicherAufraeumen(q);
+    return { ...r.v, dateien };
   }));
 }
