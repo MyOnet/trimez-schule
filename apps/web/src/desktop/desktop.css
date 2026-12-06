@@ -17,12 +17,12 @@
 .desk ::selection, .handy ::selection { background: var(--k-weg); color: var(--k-weg-text); }
 
 /* ---------- Karte ---------- */
-.karte { position: absolute; inset: 0; z-index: -1; background: var(--k-papier); }
-.karte canvas, .karte svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.karte canvas { object-fit: cover; image-rendering: auto; }
+.landkarte { position: absolute; inset: 0; z-index: -1; background: var(--k-papier); }
+.landkarte canvas, .landkarte svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.landkarte canvas { object-fit: cover; image-rendering: auto; }
 /* Unter Gruss und Wegweiser treten die Höhenlinien zurück, damit die Schrift ruhig steht */
-.karte svg { -webkit-mask-image: radial-gradient(ellipse 560px 520px at 0 0, rgba(0, 0, 0, .12) 35%, #000 100%); mask-image: radial-gradient(ellipse 560px 520px at 0 0, rgba(0, 0, 0, .12) 35%, #000 100%); }
-.handy .karte svg { -webkit-mask-image: linear-gradient(rgba(0, 0, 0, .15), #000 70%); mask-image: linear-gradient(rgba(0, 0, 0, .15), #000 70%); }
+.landkarte svg { -webkit-mask-image: radial-gradient(ellipse 560px 520px at 0 0, rgba(0, 0, 0, .12) 35%, #000 100%); mask-image: radial-gradient(ellipse 560px 520px at 0 0, rgba(0, 0, 0, .12) 35%, #000 100%); }
+.handy .landkarte svg { -webkit-mask-image: linear-gradient(rgba(0, 0, 0, .15), #000 70%); mask-image: linear-gradient(rgba(0, 0, 0, .15), #000 70%); }
 
 /* ---------- App-Symbole ---------- */
 .app-sym { position: relative; width: 50px; height: 50px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff;
@@ -92,30 +92,30 @@
 .gruss-datum { margin: 0; font-size: 1rem; font-weight: 700; color: var(--k-tinte2); }
 .gruss-schule { margin: 2px 0 0; font-style: italic; font-weight: 500; font-size: 1.05rem; color: var(--k-see-schrift); letter-spacing: .01em; }
 
-.weg { position: relative; margin-top: 30px; padding: 0 0 34px 15px; width: 100%; display: grid; gap: 7px; pointer-events: auto;
+.wegweiser { position: relative; margin-top: 30px; padding: 0 0 34px 15px; width: 100%; display: grid; gap: 7px; pointer-events: auto;
   filter: drop-shadow(0 1px 1px rgba(10, 20, 28, .18)) drop-shadow(0 6px 10px rgba(10, 20, 28, .16)); }
-.weg::before { content: ""; position: absolute; left: 0; top: -10px; bottom: 0; width: 9px; border-radius: 2px 2px 0 0; background: var(--k-mast);
+.wegweiser::before { content: ""; position: absolute; left: 0; top: -10px; bottom: 0; width: 9px; border-radius: 2px 2px 0 0; background: var(--k-mast);
   box-shadow: inset 2px 0 0 rgba(255, 255, 255, .28), inset -2px 0 0 rgba(0, 0, 0, .12); }
-.weg button { font: inherit; border: 0; cursor: pointer; text-align: left; color: var(--k-weg-text); transition: transform .18s cubic-bezier(.16, 1, .3, 1); }
-.weg button:hover { transform: translateX(4px); }
-.weg button:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--k-weg-text); }
-.weg-standort { display: grid; gap: 1px; padding: 10px 14px 9px; background: #FFFFFF; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(18, 26, 32, .16); color: #121A20 !important; }
-.weg-ort { font-weight: 800; font-size: 1.02rem; }
-.weg-detail { font-size: .84rem; color: #3E4A53; }
-.weg-tag { margin: 4px 0 0; font-weight: 700; font-size: .86rem; color: var(--k-tinte2); text-transform: none; }
-.weg-blatt { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 9px 36px 9px 14px; min-height: 52px;
+.wegweiser button { font: inherit; border: 0; cursor: pointer; text-align: left; color: var(--k-weg-text); transition: transform .18s cubic-bezier(.16, 1, .3, 1); }
+.wegweiser button:hover { transform: translateX(4px); }
+.wegweiser button:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--k-weg-text); }
+.wegweiser-standort { display: grid; gap: 1px; padding: 10px 14px 9px; background: #FFFFFF; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(18, 26, 32, .16); color: #121A20 !important; }
+.wegweiser-ort { font-weight: 800; font-size: 1.02rem; }
+.wegweiser-detail { font-size: .84rem; color: #3E4A53; }
+.wegweiser-tag { margin: 4px 0 0; font-weight: 700; font-size: .86rem; color: var(--k-tinte2); text-transform: none; }
+.wegweiser-blatt { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 9px 36px 9px 14px; min-height: 52px;
   background: var(--k-weg); clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 0 100%); }
-.weg-ziel { display: grid; gap: 1px; min-width: 0; }
-.weg-ziel b { font-size: 1.02rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.weg-ziel span { font-size: .82rem; font-weight: 600; opacity: .82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.weg-zeit { font-weight: 800; font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wegweiser-ziel { display: grid; gap: 1px; min-width: 0; }
+.wegweiser-ziel b { font-size: 1.02rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wegweiser-ziel span { font-size: .82rem; font-weight: 600; opacity: .82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wegweiser-zeit { font-weight: 800; font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Fällt aus: durchgestrichen statt nur anders gefärbt */
-.weg-blatt.aus { background: color-mix(in srgb, var(--k-weg) 45%, #FFFFFF); }
-.weg-blatt.aus b, .weg-blatt.aus .weg-zeit { text-decoration: line-through; text-decoration-thickness: 2px; }
+.wegweiser-blatt.aus { background: color-mix(in srgb, var(--k-weg) 45%, #FFFFFF); }
+.wegweiser-blatt.aus b, .wegweiser-blatt.aus .wegweiser-zeit { text-decoration: line-through; text-decoration-thickness: 2px; }
 /* Änderung (Raum, Vertretung): Markierung weiss-rot-weiss wie am Bergweg */
-.weg-blatt.achtung::after { content: ""; position: absolute; right: 26px; top: 50%; width: 7px; height: 21px; margin-top: -10.5px; border-radius: 1px;
+.wegweiser-blatt.achtung::after { content: ""; position: absolute; right: 26px; top: 50%; width: 7px; height: 21px; margin-top: -10.5px; border-radius: 1px;
   background: linear-gradient(#FFFFFF 0 33.3%, #D52B1E 33.3% 66.6%, #FFFFFF 66.6%); box-shadow: 0 0 0 1px rgba(18, 26, 32, .25); }
-.weg-blatt.achtung { padding-right: 46px; }
+.wegweiser-blatt.achtung { padding-right: 46px; }
 
 /* ---------- Fenster ---------- */
 .fenster { position: absolute; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--bg); color: var(--text);
@@ -208,7 +208,7 @@
 .h-gruss span { font-weight: 700; color: var(--k-tinte2); margin-top: 4px; }
 .h-gruss p { margin: 8px 0 0; font-weight: 700; font-size: 1.25rem; }
 .h-weg { padding: 6px 22px 0; }
-.h-weg .weg { width: auto; min-width: 0; margin-top: 12px; }
+.h-weg .wegweiser { width: auto; min-width: 0; margin-top: 12px; }
 .h-lektion { padding: 8px 20px 0; }
 .h-lektion .ml-lektion { height: 34px; border: 0; font: inherit; width: 100%; justify-content: center; }
 .h-raster { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 6px; padding: 24px 12px 20px; }
@@ -231,7 +231,7 @@
 .h-fenster iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--bg); }
 
 @media (prefers-reduced-motion: reduce) {
-  .fenster, .fenster.neu, .dock, .dock-knopf .app-sym, .st-app, .starter, .h-fenster, .ml-menue, .einrasten, .weg button, .ml-lektion i { animation: none !important; transition: none !important; }
+  .fenster, .fenster.neu, .dock, .dock-knopf .app-sym, .st-app, .starter, .h-fenster, .ml-menue, .einrasten, .wegweiser button, .ml-lektion i { animation: none !important; transition: none !important; }
 }
 
 /* Seite in einem Fenster: kein eigener Rand oben, volle Höhe */

@@ -18,7 +18,7 @@ export function Karte({ nacht }) {
   const farben = FARBEN[nacht ? "nacht" : "tag"];
   useEffect(() => { if (canvas.current) relief(canvas.current, h, farben); }, [nacht]);
   const linien = useMemo(() => linienSvg(h, farben), [nacht]);
-  return <div className="karte" aria-hidden="true">
+  return <div className="landkarte" aria-hidden="true">
     <canvas ref={canvas} />
     <svg viewBox={`0 0 ${B} ${H}`} preserveAspectRatio="xMidYMid slice" dangerouslySetInnerHTML={{ __html: linien }} />
   </div>;
@@ -74,20 +74,20 @@ export function Wegweiser({ oeffnen, lehrt }) {
   const ziel = (e) => (lehrt ? `/unterricht/${e.unterricht_id}/lektion` : `/notizbuch/${e.unterricht_id}`);
   const name = (e) => `${lehrt ? e.klasse + " " : ""}${e.fach}${e.gruppe ? ` (${e.gruppe})` : ""}`;
   const tagName = (d) => new Date(d + "T12:00:00").toLocaleDateString("de-CH", { weekday: "long" });
-  return <nav className="weg" aria-label="Nächste Lektionen">
-    {laeuft && <button type="button" className="weg-standort" onClick={() => oeffnen(ziel(laeuft))}>
-      <span className="weg-ort">{name(laeuft)}</span>
-      <span className="weg-detail">Jetzt{laeuft.raum ? `, Zimmer ${laeuft.raum}` : ""}, bis {hm(laeuft.bis)}</span>
+  return <nav className="wegweiser" aria-label="Nächste Lektionen">
+    {laeuft && <button type="button" className="wegweiser-standort" onClick={() => oeffnen(ziel(laeuft))}>
+      <span className="wegweiser-ort">{name(laeuft)}</span>
+      <span className="wegweiser-detail">Jetzt{laeuft.raum ? `, Zimmer ${laeuft.raum}` : ""}, bis {hm(laeuft.bis)}</span>
     </button>}
-    {!ziele.length && naechsterTag.length > 0 && <p className="weg-tag">{tagName(naechsterTag[0].datum)}</p>}
+    {!ziele.length && naechsterTag.length > 0 && <p className="wegweiser-tag">{tagName(naechsterTag[0].datum)}</p>}
     {zeigen.map((e) => {
       const aus = e.aenderung && e.aenderung.art === "ausfall";
       const achtung = e.aenderung && !aus;
       const raum = (e.aenderung && e.aenderung.raum) || e.raum;
-      return <button key={e.datum + e.lektion + e.unterricht_id} type="button" className={"weg-blatt" + (aus ? " aus" : "") + (achtung ? " achtung" : "")} onClick={() => oeffnen(ziel(e))}
+      return <button key={e.datum + e.lektion + e.unterricht_id} type="button" className={"wegweiser-blatt" + (aus ? " aus" : "") + (achtung ? " achtung" : "")} onClick={() => oeffnen(ziel(e))}
         aria-label={`${name(e)}${raum ? `, Zimmer ${raum}` : ""}, ${aus ? "fällt aus" : e.datum === heute ? `in ${gehzeit(new Date(e.von) - jetzt)}` : `um ${hm(e.von)}`}`}>
-        <span className="weg-ziel"><b>{name(e)}</b><span>{aus ? "fällt aus" : [raum && `Zimmer ${raum}`, achtung && AENDERUNG[e.aenderung.art]].filter(Boolean).join(", ") || hm(e.von)}</span></span>
-        <span className="weg-zeit">{aus ? hm(e.von) : e.datum === heute ? gehzeit(new Date(e.von) - jetzt) : hm(e.von)}</span>
+        <span className="wegweiser-ziel"><b>{name(e)}</b><span>{aus ? "fällt aus" : [raum && `Zimmer ${raum}`, achtung && AENDERUNG[e.aenderung.art]].filter(Boolean).join(", ") || hm(e.von)}</span></span>
+        <span className="wegweiser-zeit">{aus ? hm(e.von) : e.datum === heute ? gehzeit(new Date(e.von) - jetzt) : hm(e.von)}</span>
       </button>;
     })}
   </nav>;
