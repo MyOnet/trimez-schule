@@ -243,7 +243,9 @@ export default async function (app) {
     if (v) await q("INSERT INTO versuch_warnung (versuch_id, art, detail) VALUES ($1, 'neu_geladen', 'erneut mit Code begonnen')", [v.id]);
     else {
       // Nachteilsausgleich: Zeitzuschlag und Massnahmen gelten von selbst
-      const a = await ausgleichFuer(q, req.ctx.personId);
+      // Im Versuch nur die Massnahmen festhalten, nie die Bemerkung (die sehen nur Klassenlehrperson und Leitung)
+      const ag = await ausgleichFuer(q, req.ctx.personId);
+      const a = ag ? (({ bemerkung, ...m }) => m)(ag) : null;
       [v] = await q("INSERT INTO versuch (pruefung_id, schueler_id, modus, geraet_id, plattform, app_version, zuschlag_min, ausgleich) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
         [p.id, req.ctx.personId, lu && lu.gesperrt ? "gesperrt" : "browser", lu ? lu.geraet : null, lu ? lu.plattform : null, lu ? lu.version : null, zuschlagMinuten(a, p.dauer_min), a]);
     }
