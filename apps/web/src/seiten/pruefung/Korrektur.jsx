@@ -54,10 +54,11 @@ function Ansicht({ d, neu }) {
       </div>
 
       <nav className="reiter" aria-label="Ansicht">
-        {[["uebersicht", "Übersicht"], ["aufgabe", "Nach Aufgabe"], ["person", "Nach Person"]].map(([k, t]) => <a key={k} href="#" aria-current={ansicht === k ? "page" : undefined} onClick={(e) => { e.preventDefault(); setze({ ansicht: k }); }}>{t}</a>)}
+        {[["uebersicht", "Übersicht"], ["aufgabe", "Nach Aufgabe"], ["person", "Nach Person"], ["analyse", "Analyse"]].map(([k, t]) => <a key={k} href="#" aria-current={ansicht === k ? "page" : undefined} onClick={(e) => { e.preventDefault(); setze({ ansicht: k }); }}>{t}</a>)}
       </nav>
 
       {ansicht === "uebersicht" && <Uebersicht d={d} setze={setze} />}
+      {ansicht === "analyse" && <Analyse pid={pid} setze={setze} />}
       {ansicht === "aufgabe" && <NachAufgabe d={d} aufgaben={aufgaben} nr={nr} tid={sp.get("teil") || (aufgaben.find((t) => mit.some((s) => s.teile[t.id]?.offen)) || aufgaben[0]).id} setze={setze} neu={neu} />}
       {ansicht === "person" && <NachPerson d={d} aufgaben={aufgaben} nr={nr} sid={sp.get("person") || (mit.find((s) => s.offen) || mit[0] || {}).id} setze={setze} neu={neu} />}
     </div>);
@@ -198,4 +199,29 @@ export function AntwortAnzeige({ t, wert }) {
       return <div className={"antwort formel-antwort " + (ok ? "richtig" : "falsch")}><code>{String(wert)}</code><FormelVorschau eingabe={String(wert)} /></div>; }
     default: return <div className="antwort">{String(wert)}{t.typ === "zahl" && i.einheit ? ` ${i.einheit}` : ""}</div>;
   }
+}
+
+// Aufgabenanalyse: Lösungsquote, Trennschärfe, häufigste falsche Antworten
+const HINWEIS = { schwer: "schwer", leicht: "leicht", "trennt kaum": "trennt kaum", "eine falsche Antwort ist sehr beliebt": "beliebte falsche Antwort" };
+function Analyse({ pid, setze }) {
+  const z = useLaden(`/api/pruefungen/${pid}/analyse`, [pid]);
+  return <Laden zustand={z}>{(a) => !a.arbeiten ? <div className="leer"><b>Noch keine abgegebenen Arbeiten.</b></div> : <div className="stapel">
+    <p className="leise">{a.arbeiten} Arbeiten, Durchschnitt {fmtP(a.mittel)} von {fmtP(a.total)} Punkten. <b>Lösungsquote</b>: Anteil der erreichten Punkte. <b>Trennschärfe</b>: ob Starke diese Aufgabe eher lösen als Schwache (ab 0.3 gut, unter 0.1 trennt sie kaum; erst ab fünf Arbeiten).</p>
+    <div className="analyse-liste">{a.aufgaben.map((x, i) => <section key={x.id} className="analyse-aufgabe">
+      <div className="analyse-kopf">
+        <button className="link-knopf" onClick={() => setze({ ansicht: "aufgabe", teil: x.id })}><b>Aufgabe {i + 1}</b></button>
+        {x.pool && <span className="pool-marke klein">{x.pool}</span>}
+        <span className="leise klein">{fmtP(x.punkte)} P. · {x.anzahl} Antworten{x.leer ? ` · ${x.leer} leer` : ""}</span>
+        <span className="analyse-hinweise">{x.hinweise.map((h) => <span key={h} className={"chip analyse-" + (h === "leicht" ? "gut" : "warn")}>{HINWEIS[h] || h}</span>)}</span>
+      </div>
+      {x.frage && <p className="analyse-frage">{x.frage}</p>}
+      <div className="analyse-werte">
+        <div><span>Lösungsquote</span><span className="analyse-balken"><span style={{ width: `${(x.quote || 0) * 100}%` }} /></span><b>{x.quote == null ? "–" : Math.round(x.quote * 100) + " %"}</b></div>
+        <div><span>Trennschärfe</span><b>{x.trennschaerfe == null ? "–" : x.trennschaerfe.toFixed(2)}</b></div>
+      </div>
+      {x.verteilung && <ul className="analyse-optionen">{x.verteilung.map((o) => <li key={o.id} className={o.richtig ? "richtig" : ""}>
+        <span className="analyse-balken"><span style={{ width: `${x.anzahl ? (o.anzahl / x.anzahl) * 100 : 0}%` }} /></span><span>{o.text}{o.richtig ? " ✓" : ""}</span><b>{o.anzahl}</b></li>)}</ul>}
+      {x.falsch.length > 0 && <div className="klein"><span className="leise">Häufigste falsche Antworten: </span>{x.falsch.map((f) => <span key={f.antwort} className="chip">{f.antwort} <b>{f.anzahl}×</b></span>)}</div>}
+    </section>)}</div>
+  </div>}</Laden>;
 }

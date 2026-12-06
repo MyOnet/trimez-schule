@@ -28,7 +28,7 @@ const DUMMY = await argonHash("dummy-passwort-zum-vergleichen", ARGON);
 export default async function (app) {
   app.get("/api/schule/:kurz", async (req) => {
     const s = await schuleNach(req.params.kurz);
-    return { kurzname: s.kurzname, name: s.name, wege: { ms: s.ms && !!process.env.MS_CLIENT_ID, eduid: s.eduid && !!process.env.EDUID_CLIENT_ID, edulog: s.edulog && !!process.env.EDULOG_CLIENT_ID, lokal: s.lokal } };
+    return { kurzname: s.kurzname, name: s.name, sprache: s.sprache || "de", wege: { ms: s.ms && !!process.env.MS_CLIENT_ID, eduid: s.eduid && !!process.env.EDUID_CLIENT_ID, edulog: s.edulog && !!process.env.EDULOG_CLIENT_ID, lokal: s.lokal } };
   });
 
   // ---------- Eigenes Konto ----------
@@ -93,8 +93,22 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // Sprache der Oberfläche: eigene Wahl (leer = Sprache der Schule)
+  app.patch("/api/konto/sprache", geschuetzt(async (req, res, q) => {
+    const s = req.body && req.body.sprache;
+    if (s !== null && !["de", "fr", "it"].includes(s)) fehler(400, "Unbekannte Sprache.");
+    await q("UPDATE person SET sprache = $1 WHERE id = $2", [s, req.ctx.personId]);
+    return { ok: true, sprache: s };
+  }, { konto: true }));
+  app.patch("/api/schule/sprache", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const s = req.body && req.body.sprache;
+    if (!["de", "fr", "it"].includes(s)) fehler(400, "Unbekannte Sprache.");
+    await q("UPDATE schule SET sprache = $1", [s]);
+    return { ok: true, sprache: s };
+  }));
   app.get("/api/ich", geschuetzt(async (req, res, q) => {
-    const [schule] = await q("SELECT id, kurzname, name, kanton, typ FROM schule");
+    const [schule] = await q("SELECT id, kurzname, name, kanton, typ, sprache FROM schule");
     const [k] = await q("SELECT totp_aktiv FROM konto WHERE person_id = $1 AND art = 'lokal'", [req.ctx.personId]);
     const pflicht = req.sitzung.via === "lokal" && zweiterFaktorPflicht(req.ctx) && !(k && k.totp_aktiv);
     return { person: req.ctx.person, rollen: [...req.ctx.rollen], unterrichtet: !!(req.ctx.lehrt && req.ctx.lehrt.size), schule, via: req.sitzung.via, zweiterFaktor: { aktiv: !!(k && k.totp_aktiv), einrichtenPflicht: pflicht, lokalesKonto: !!k } };

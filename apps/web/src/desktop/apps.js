@@ -1,5 +1,6 @@
 // Die Apps auf dem RESCOOL-Desktop. Jede Seite der Plattform gehört zu genau einer App (erstes Stück der Adresse).
 // farbe: Verlauf des App-Symbols; dunkel: Symbol dunkel statt weiss (helle Kacheln).
+import { t } from "../sprache/index.js";
 
 export const APPS = {
   start:        { titel: "Übersicht",     sym: "start",      farbe: ["#2C3FC4", "#5A6DF2"], gr: [980, 680] },
@@ -30,8 +31,14 @@ export const APPS = {
   schuljahre:   { titel: "Schuljahre",    sym: "jahr",       farbe: ["#3D4C78", "#6476A8"], gr: [900, 640] },
   import:       { titel: "Import",        sym: "import",     farbe: ["#3D4C78", "#6476A8"], gr: [900, 640] },
   protokoll:    { titel: "Protokoll",     sym: "protokoll",  farbe: ["#3D4C78", "#6476A8"], gr: [1000, 680] },
+  anlaesse:     { titel: "Lager und Sonderwochen", sym: "anlaesse", farbe: ["#2E6B3F", "#5FA06A"], gr: [1000, 700] },
+  wahlen:       { titel: "Wahlfächer",    sym: "wahlen",     farbe: ["#7A3E9D", "#A86BC8"], gr: [980, 700] },
+  feedback:     { titel: "Rückmeldung",   sym: "feedback",   farbe: ["#0B6E8A", "#2AA3C2"], gr: [900, 680] },
   konto:        { titel: "Mein Konto",    sym: "konto",      farbe: ["#596277", "#848DA2"], gr: [820, 640] },
 };
+
+// Titel in der Sprache der Oberfläche (gelesen erst, wenn die Sprache feststeht)
+for (const a of Object.values(APPS)) { const de = a.titel; Object.defineProperty(a, "titel", { get: () => t(de), enumerable: true }); }
 
 /** Zu welcher App gehört eine Adresse (ohne /s/kurz)? */
 export function appIdVon(rel) {
@@ -48,13 +55,13 @@ export function appsFuer(ich, rechte) {
   const nurEltern = ich.rollen.includes("eltern") && ich.rollen.length === 1;
   const verwalten = rechte["klasse.verwalten"];
   const a = [];
-  const dazu = (id, ok = true, titel) => { if (ok) a.push({ id, ...APPS[id], titel: titel || APPS[id].titel }); };
+  const dazu = (id, ok = true, titel) => { if (ok) a.push({ id, ...APPS[id], titel: titel ? t(titel) : APPS[id].titel }); };
   if (nurEltern) {
-    dazu("eltern"); dazu("gespraeche"); dazu("mitteilungen"); dazu("kalender"); dazu("matura", rechte.matura);
+    dazu("eltern"); dazu("gespraeche"); dazu("mitteilungen"); dazu("kalender"); dazu("anlaesse"); dazu("matura", rechte.matura);
   } else if (schueler) {
     dazu("start"); dazu("pulse"); dazu("luma"); dazu("notizbuch"); dazu("kalender"); dazu("auftraege"); dazu("raum");
     dazu("material"); dazu("meine-noten"); dazu("mitteilungen"); dazu("gespraeche"); dazu("formulare"); dazu("ablage"); dazu("absenzen");
-    dazu("matura", rechte.matura); dazu("lernumgebung");
+    dazu("matura", rechte.matura); dazu("anlaesse"); dazu("wahlen"); dazu("feedback"); dazu("lernumgebung");
   } else {
     const u = ich.unterrichtet;
     dazu("start"); dazu("pulse"); dazu("core"); dazu("unterricht", true, rechte["unterricht.verwalten"] || verwalten ? "Unterricht" : "Mein Unterricht");
@@ -62,6 +69,7 @@ export function appsFuer(ich, rechte) {
     dazu("material", rechte["material.erstellen"]); dazu("pruefungen", rechte["pruefung.verwalten"]); dazu("mitteilungen"); dazu("gespraeche", u);
     dazu("formulare", rechte["formular.verwalten"]); dazu("ablage"); dazu("absenzen", u || rechte.absenzen); dazu("klassen");
     dazu("zeugnisse", rechte.zeugnisse); dazu("matura", rechte.matura, "Maturaarbeiten");
+    dazu("anlaesse"); dazu("feedback", u); dazu("wahlen", rechte["schuljahr.verwalten"]);
   }
   if (verwalten) { dazu("personen"); dazu("faecher"); dazu("schuljahre"); dazu("import"); }
   if (rechte["protokoll.lesen"]) dazu("protokoll");

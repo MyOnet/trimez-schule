@@ -1,6 +1,6 @@
 // Rechte-Kontext einer angemeldeten Person laden: Rollen, eigener Unterricht, eigene Klassen
 export async function kontext(q, personId) {
-  const [p] = await q("SELECT id, vorname, nachname, email, kuerzel FROM person WHERE id = $1 AND status = 'aktiv'", [personId]);
+  const [p] = await q("SELECT id, vorname, nachname, email, kuerzel, sprache FROM person WHERE id = $1 AND status = 'aktiv'", [personId]);
   if (!p) return null;
   const rollen = new Set((await q("SELECT art FROM rolle WHERE person_id = $1 AND (gueltig_von IS NULL OR gueltig_von <= current_date) AND (gueltig_bis IS NULL OR gueltig_bis >= current_date)", [personId])).map((r) => r.art));
   const unterricht = new Set((await q(`

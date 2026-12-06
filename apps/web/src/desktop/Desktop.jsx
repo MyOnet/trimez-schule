@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { Symbol, Marke, initialen } from "../ui.jsx";
 import { TEXTE } from "@schule/shared";
+import { t as tr, locale } from "../sprache/index.js";
 import { APPS, appIdVon, appsFuer, dockFuer } from "./apps.js";
 import { AppLogo } from "./logos.jsx";
 import { Karte, Wegweiser, useNacht } from "./Karte.jsx";
@@ -15,9 +16,9 @@ const OBEN = 38;           // Höhe der Menüleiste
 const DOCK = 96;           // Platz für das Dock
 const MIN_B = 440, MIN_H = 320;
 const KARTEN = [
-  { id: "auto", name: "Wie das Gerät" },
-  { id: "tag", name: "Tag" },
-  { id: "nacht", name: "Nacht" },
+  { id: "auto", get name() { return tr("Wie das Gerät"); } },
+  { id: "tag", get name() { return tr("Tag"); } },
+  { id: "nacht", get name() { return tr("Nacht"); } },
 ];
 const HANDY = "(max-width: 760px)";
 
@@ -187,7 +188,7 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
 
   const props = { rahmen, vorne, aendern, schliessen, minimieren, setZieht, setVorschau, lageRechteck, flaeche };
   const stunde = new Date().getHours();
-  const gruss = stunde < 11 ? "Guten Morgen" : stunde < 17 ? "Guten Tag" : "Guten Abend";
+  const gruss = stunde < 11 ? tr("Guten Morgen") : stunde < 17 ? tr("Guten Tag") : tr("Guten Abend");
   const schule = ich.schule.name.replace(/ \(Testschule\)$/, "");
 
   const lehrt = ich.rollen.includes("lehrperson");
@@ -200,7 +201,7 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
 
       <div className="desk-flaeche" onPointerDown={(e) => { if (e.target === e.currentTarget) setSt((s) => ({ ...s, fokus: null })); }}>
         <div className="gruss" aria-hidden={st.wins.some((w) => !w.min && w.lage === "max")}>
-          <p className="gruss-datum">{new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</p>
+          <p className="gruss-datum">{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</p>
           <h1>{gruss}, {ich.person.vorname}.</h1>
           <p className="gruss-schule">{schule}</p>
           <Wegweiser oeffnen={oeffnen} lehrt={lehrt} />
@@ -214,7 +215,7 @@ export default function Desktop({ ich, rechte, kurz, startPfad, abmelden, Lektio
         {dock.map((a) => <DockKnopf key={a.id} app={a} laeuft={st.wins.some((w) => w.id === a.id)} zahl={zahlen[a.id]} onClick={() => starte(a)} />)}
         {st.wins.filter((w) => !dock.some((a) => a.id === w.id)).map((w) => { const a = apps.find((x) => x.id === w.id) || { id: w.id, ...APPS[w.id] }; return <DockKnopf key={w.id} app={a} laeuft zahl={zahlen[a.id]} onClick={() => vorne(w.id)} />; })}
         <span className="dock-trenner" />
-        <button className="dock-knopf alle" onClick={() => setStarter(true)} aria-label="Alle Apps"><span className="app-sym alle-sym"><Zeichen.alle /></span><span className="dock-name">Alle Apps</span></button>
+        <button className="dock-knopf alle" onClick={() => setStarter(true)} aria-label={tr("Alle Apps")}><span className="app-sym alle-sym"><Zeichen.alle /></span><span className="dock-name">{tr("Alle Apps")}</span></button>
       </nav>
 
       {starter && <Starter apps={apps} zahlen={zahlen} onWahl={(a) => { setStarter(false); starte(a); }} onZu={() => setStarter(false)} hell={hell} />}
@@ -233,32 +234,32 @@ function Menueleiste({ ich, fokusWin, setStarter, menue, setMenue, glocke, oeffn
     return () => { removeEventListener("pointerdown", zu); removeEventListener("keydown", esc); };
   }, [menue]);
   return <header className="menueleiste">
-    <button className="ml-marke" onClick={() => setStarter(true)} aria-label="Alle Apps öffnen"><Marke /><b>RESCOOL</b></button>
+    <button className="ml-marke" onClick={() => setStarter(true)} aria-label={tr("Alle Apps öffnen")}><Marke /><b>RESCOOL</b></button>
     <span className="ml-app">{fokusWin ? APPS[fokusWin.id].titel : schule}</span>
     <span className="ml-luft" />
     {Lektion && <Lektion oeffnen={oeffnen} />}
-    <button className="ml-knopf" onClick={() => oeffnen("/mitteilungen", true)} aria-label={glocke ? `Mitteilungen, ${glocke} neu` : "Mitteilungen"}>
+    <button className="ml-knopf" onClick={() => oeffnen("/mitteilungen", true)} aria-label={glocke ? tr("Mitteilungen, {n} neu", { n: glocke }) : tr("Mitteilungen")}>
       <Symbol.glocke />{glocke > 0 && <span className="ml-zahl">{glocke > 99 ? "99+" : glocke}</span>}
     </button>
     <time className="ml-zeit" dateTime={t.toISOString()}>
-      <span>{new Intl.DateTimeFormat("de-CH", { weekday: "short", day: "numeric", month: "short" }).format(t)}</span>
-      <b>{t.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })}</b>
+      <span>{new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" }).format(t)}</span>
+      <b>{t.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</b>
     </time>
     <div className="ml-ich" ref={menueRef}>
-      <button className="ml-avatar" onClick={() => setMenue(!menue)} aria-expanded={menue} aria-label="Konto und Einstellungen">{initialen(ich.person)}</button>
+      <button className="ml-avatar" onClick={() => setMenue(!menue)} aria-expanded={menue} aria-label={tr("Konto und Einstellungen")}>{initialen(ich.person)}</button>
       {menue && <div className="ml-menue" role="menu">
-        <div className="ml-wer"><span className="ml-avatar gross" aria-hidden="true">{initialen(ich.person)}</span><div><b>{ich.person.vorname} {ich.person.nachname}</b><span>{ich.rollen.map((r) => TEXTE.rollen[r]).join(", ")}</span></div></div>
-        <p className="ml-titel">Karte</p>
-        <div className="ml-hg" role="group" aria-label="Karte">{KARTEN.map((h) => <button key={h.id} role="menuitemradio" aria-checked={hg === h.id} className={"ml-hg-wahl karte-" + h.id} onClick={() => setHg(h.id)}><span className="wp-mini" aria-hidden="true" /><span>{h.name}</span></button>)}</div>
-        <button role="menuitem" className="ml-eintrag" onClick={() => { setMenue(false); oeffnen("/konto", true); }}><Symbol.konto />Mein Konto</button>
-        <button role="menuitem" className="ml-eintrag" onClick={abmelden}><Symbol.aus />Abmelden</button>
+        <div className="ml-wer"><span className="ml-avatar gross" aria-hidden="true">{initialen(ich.person)}</span><div><b>{ich.person.vorname} {ich.person.nachname}</b><span>{ich.rollen.map((r) => tr(TEXTE.rollen[r])).join(", ")}</span></div></div>
+        <p className="ml-titel">{tr("Karte")}</p>
+        <div className="ml-hg" role="group" aria-label={tr("Karte")}>{KARTEN.map((h) => <button key={h.id} role="menuitemradio" aria-checked={hg === h.id} className={"ml-hg-wahl karte-" + h.id} onClick={() => setHg(h.id)}><span className="wp-mini" aria-hidden="true" /><span>{h.name}</span></button>)}</div>
+        <button role="menuitem" className="ml-eintrag" onClick={() => { setMenue(false); oeffnen("/konto", true); }}><Symbol.konto />{tr("Mein Konto")}</button>
+        <button role="menuitem" className="ml-eintrag" onClick={abmelden}><Symbol.aus />{tr("Abmelden")}</button>
       </div>}
     </div>
   </header>;
 }
 
 function DockKnopf({ app, laeuft, zahl, onClick }) {
-  return <button className={"dock-knopf" + (laeuft ? " laeuft" : "")} onClick={onClick} aria-label={app.titel + (zahl ? `, ${zahl} neu` : "")}>
+  return <button className={"dock-knopf" + (laeuft ? " laeuft" : "")} onClick={onClick} aria-label={app.titel + (zahl ? `, ${tr("{n} neu", { n: zahl })}` : "")}>
     <AppSymbol app={app} />
     {zahl > 0 && <span className="app-zahl">{zahl > 99 ? "99+" : zahl}</span>}
     <span className="dock-name">{app.titel}</span>
@@ -317,9 +318,9 @@ function Fenster({ w, z, aktiv, app, kurz, rahmen, vorne, aendern, schliessen, m
         <AppSymbol app={app} />
         <b className="f-titel">{app.titel}</b>
         <div className="f-knoepfe">
-          <button onClick={() => minimieren(w.id)} aria-label={`${app.titel} ins Dock`}><Zeichen.min /></button>
-          <button onClick={max} aria-label={w.lage === "max" ? "Verkleinern" : "Maximieren"}>{w.lage === "max" ? <Zeichen.zurueck /> : <Zeichen.max />}</button>
-          <button className="f-zu" onClick={() => schliessen(w.id)} aria-label={`${app.titel} schliessen`}><Zeichen.zu /></button>
+          <button onClick={() => minimieren(w.id)} aria-label={tr("{app} ins Dock", { app: app.titel })}><Zeichen.min /></button>
+          <button onClick={max} aria-label={w.lage === "max" ? tr("Verkleinern") : tr("Maximieren")}>{w.lage === "max" ? <Zeichen.zurueck /> : <Zeichen.max />}</button>
+          <button className="f-zu" onClick={() => schliessen(w.id)} aria-label={tr("{app} schliessen", { app: app.titel })}><Zeichen.zu /></button>
         </div>
       </div>
       <iframe ref={(el) => { if (el) rahmen.current[w.id] = el; else delete rahmen.current[w.id]; }} name={"rescool-fenster-" + w.id} title={app.titel} src={`/s/${kurz}${w.start}`} />
@@ -332,15 +333,15 @@ function Starter({ apps, zahlen, onWahl, onZu, hell }) {
   const [s, setS] = useState("");
   const treffer = apps.filter((a) => a.titel.toLowerCase().includes(s.trim().toLowerCase()));
   useEffect(() => { const esc = (e) => e.key === "Escape" && onZu(); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, []);
-  return <div className={"starter" + (hell ? " hell" : "")} role="dialog" aria-label="Alle Apps" onPointerDown={(e) => e.target === e.currentTarget && onZu()}>
+  return <div className={"starter" + (hell ? " hell" : "")} role="dialog" aria-label={tr("Alle Apps")} onPointerDown={(e) => e.target === e.currentTarget && onZu()}>
     <div className="st-innen">
-      <label className="st-suche"><Symbol.suche /><input autoFocus value={s} onChange={(e) => setS(e.target.value)} placeholder="App suchen" aria-label="App suchen"
+      <label className="st-suche"><Symbol.suche /><input autoFocus value={s} onChange={(e) => setS(e.target.value)} placeholder={tr("App suchen")} aria-label={tr("App suchen")}
         onKeyDown={(e) => { if (e.key === "Enter" && treffer[0]) onWahl(treffer[0]); }} /></label>
       <div className="st-raster">
         {treffer.map((a, i) => <button key={a.id} className="st-app" style={{ "--i": i }} onClick={() => onWahl(a)}>
           <span className="st-sym"><AppSymbol app={a} gross />{zahlen[a.id] > 0 && <span className="app-zahl">{zahlen[a.id]}</span>}</span><span>{a.titel}</span>
         </button>)}
-        {!treffer.length && <p className="st-leer">Keine App heisst so.</p>}
+        {!treffer.length && <p className="st-leer">{tr("Keine App heisst so.")}</p>}
       </div>
     </div>
   </div>;
@@ -357,11 +358,11 @@ function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz,
     <div className="h-start" aria-hidden={!!offen} inert={offen ? "" : undefined}>
       <div className="h-kopf">
         <span>{schule}</span>
-        <button className="ml-avatar" onClick={() => oeffnen("/konto", true)} aria-label="Mein Konto">{initialen(ich.person)}</button>
+        <button className="ml-avatar" onClick={() => oeffnen("/konto", true)} aria-label={tr("Mein Konto")}>{initialen(ich.person)}</button>
       </div>
       <div className="h-gruss">
-        <b>{t.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })}</b>
-        <span>{new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numeric", month: "long" }).format(t)}</span>
+        <b>{t.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</b>
+        <span>{new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(t)}</span>
         <p>{gruss}, {ich.person.vorname}.</p>
       </div>
       <div className="h-weg"><Wegweiser oeffnen={oeffnen} lehrt={lehrt} /></div>
@@ -370,7 +371,7 @@ function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz,
         {apps.filter((a) => !unten.some((u) => u.id === a.id)).map((a) => <button key={a.id} className="h-app" onClick={() => starte(a)}>
           <span className="st-sym"><AppSymbol app={a} gross />{zahlen[a.id] > 0 && <span className="app-zahl">{zahlen[a.id]}</span>}</span><span>{a.titel}</span>
         </button>)}
-        <button className="h-app" onClick={abmelden}><span className="st-sym"><span className="app-sym gross alle-sym"><Symbol.aus /></span></span><span>Abmelden</span></button>
+        <button className="h-app" onClick={abmelden}><span className="st-sym"><span className="app-sym gross alle-sym"><Symbol.aus /></span></span><span>{tr("Abmelden")}</span></button>
       </div>
       <nav className="h-dock" aria-label="Dock">
         {unten.map((a) => <button key={a.id} className="h-app" onClick={() => starte(a)} aria-label={a.titel}>
@@ -381,7 +382,7 @@ function Handy({ ich, apps, dock, st, oeffnen, starte, minimieren, rahmen, kurz,
     {st.wins.map((w) => { const a = appVon(w.id); const da = offen?.id === w.id; return (
       <section key={w.id + ":" + w.nr} className={"h-fenster" + (da ? " da" : "")} aria-label={a.titel} aria-hidden={!da} inert={da ? undefined : ""}>
         <div className="h-leiste">
-          <button className="h-zurueck" onClick={() => minimieren(w.id)}><Zeichen.links />Apps</button>
+          <button className="h-zurueck" onClick={() => minimieren(w.id)}><Zeichen.links />{tr("Apps")}</button>
           <b>{a.titel}</b>
           <AppSymbol app={a} />
         </div>

@@ -82,6 +82,7 @@ function Editor({ d, neu }) {
         <div style={{ flex: "1 1 420px", minWidth: 0 }}>
           <div className="pfad"><Link to={`/s/${kurz}/pruefungen`}>Prüfungen</Link><span aria-hidden="true">/</span><span>{p.fach} {p.klasse}{p.gruppe ? ` ${p.gruppe}` : ""}</span></div>
           <input className="titel-eingabe" value={p.titel} onChange={(e) => setP({ ...p, titel: e.target.value })} onBlur={(e) => e.target.value.trim() && e.target.value !== d.titel && kopfSpeichern({ titel: e.target.value })} aria-label="Titel der Prüfung" />
+          {p.datum && <PlanHinweis p={p} />}
           <div className="pmeta">
             <label>Datum<input type="date" value={p.datum || ""} onChange={(e) => kopfSpeichern({ datum: e.target.value || null })} /></label>
             <label>Dauer<input inputMode="numeric" value={p.dauer_min || ""} onChange={(e) => setP({ ...p, dauer_min: e.target.value })} onBlur={(e) => kopfSpeichern({ dauer_min: e.target.value })} style={{ width: 70 }} />Min.</label>
@@ -275,4 +276,28 @@ function Einstellungen({ offen, zu, p, speichern }) {
       <div className="reihe" style={{ justifyContent: "flex-end" }}><button type="button" className="knopf leise-knopf" onClick={zu}>Abbrechen</button><button className="knopf haupt-knopf">Speichern</button></div>
     </form>
   </Dialog>;
+}
+
+// Prüfungsplan der Klasse: Warnung, wenn das Limit (pro Tag, pro Woche) mit dieser Prüfung überschritten wäre; Ankündigung im Kalender
+function PlanHinweis({ p }) {
+  const [plan, setPlan] = useState(null); const meld = useMeldung();
+  const montag = (d) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  const laden = () => api(`/api/pruefungsplan?unterricht=${p.unterricht_id}&von=${montag(p.datum)}`).then(setPlan).catch(() => setPlan(null));
+  useEffect(() => { laden(); }, [p.datum, p.unterricht_id]);
+  if (!plan) return null;
+  const andere = plan.pruefungen.filter((x) => x.id !== p.id && x.titel !== p.titel);
+  const woche = andere.filter((x) => montag(x.datum) === montag(p.datum));
+  const tag = andere.filter((x) => x.datum === p.datum);
+  const zuViel = (plan.limit.proWoche && woche.length >= plan.limit.proWoche) || (plan.limit.proTag && tag.length >= plan.limit.proTag);
+  const angekuendigt = plan.pruefungen.some((x) => x.quelle === "termin" && x.titel === p.titel && x.datum === p.datum);
+  const ankuendigen = async () => {
+    try { await api("/api/termine", { methode: "POST", daten: { art: "pruefung", fuer: "unterricht", unterricht_id: p.unterricht_id, pruefung_id: p.id, titel: p.titel, datum: p.datum, ganztag: true } }); meld("Im Kalender angekündigt. Die Klasse bekommt eine Mitteilung."); laden(); }
+    catch (x) { meld(x.message, true); }
+  };
+  return <div className={"plan-hinweis" + (zuViel ? " warn" : "")} role="status">
+    <span>{zuViel ? `${p.klasse} hat ${tag.length >= (plan.limit.proTag || 99) ? `an diesem Tag schon ${tag.length}` : `in dieser Woche schon ${woche.length}`} Prüfung${(tag.length >= (plan.limit.proTag || 99) ? tag.length : woche.length) === 1 ? "" : "en"} (Limit: ${plan.limit.proTag} pro Tag, ${plan.limit.proWoche} pro Woche).`
+      : woche.length ? `In dieser Woche: ${woche.map((x) => `${x.fach} (${new Date(x.datum + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" })})`).join(", ")}.` : "Keine anderen Prüfungen der Klasse in dieser Woche."}</span>
+    {!angekuendigt && <button className="knopf klein-knopf" onClick={ankuendigen}>Im Kalender ankündigen</button>}
+    {angekuendigt && <span className="chip gruen">Angekündigt</span>}
+  </div>;
 }

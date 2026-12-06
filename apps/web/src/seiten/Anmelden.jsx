@@ -3,7 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import { AnmeldeTafel } from "../App.jsx";
 import { TEXTE } from "@schule/shared";
-const T = TEXTE.anmelden;
+import { t, setzeSprache, geraeteSprache } from "../sprache/index.js";
+const T = new Proxy(TEXTE.anmelden, { get: (o, k) => t(o[k]) });
 
 export default function Anmelden() {
   const { kurz } = useParams();
@@ -13,7 +14,7 @@ export default function Anmelden() {
   const [schritt, setSchritt] = useState("passwort");
   const [f, setF] = useState({ email: "", passwort: "", code: "" });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api(`/api/schule/${kurz}`).then(setSchule).catch((e) => setFehler(e.message)); }, [kurz]);
+  useEffect(() => { api(`/api/schule/${kurz}`).then((s) => { setzeSprache(geraeteSprache() !== "de" ? geraeteSprache() : s.sprache); setSchule(s); }).catch((e) => setFehler(e.message)); }, [kurz]);
   const senden = async (e) => {
     e.preventDefault(); setBusy(true); setFehler("");
     try {
@@ -44,12 +45,12 @@ export default function Anmelden() {
             <form className="formular" onSubmit={senden}>
               <label className="feld">{T.email}<input type="email" autoComplete="username" value={f.email} onChange={set("email")} required autoFocus /></label>
               <label className="feld">{T.passwort}<input type="password" autoComplete="current-password" value={f.passwort} onChange={set("passwort")} required /></label>
-              <button className="knopf haupt-knopf breit" disabled={busy}>{busy ? "Bitte warten …" : T.knopf}</button>
+              <button className="knopf haupt-knopf breit" disabled={busy}>{busy ? t("Bitte warten …") : T.knopf}</button>
             </form>
           </>}
         </>}
         {schritt === "code" && <form className="formular" onSubmit={senden}>
-          <p>Öffnen Sie Ihre Authenticator-App und geben Sie den 6-stelligen Code für RESCOOL ein.</p>
+          <p>{t("Öffnen Sie Ihre Authenticator-App und geben Sie den 6-stelligen Code für RESCOOL ein.")}</p>
           <label className="feld">{T.code}<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" value={f.code} onChange={set("code")} required autoFocus /></label>
           <button className="knopf haupt-knopf breit" disabled={busy}>{T.codeKnopf}</button>
         </form>}

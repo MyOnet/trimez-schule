@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { lueckenLesen, mischen, bewerten, fmtNote } from "@schule/shared";
 import Formatiert from "./Formatiert.jsx";
 import FormelEingabe, { FormelVorschau } from "./FormelEingabe.jsx";
+import { t as tr, locale } from "../../sprache/index.js";
 
 const BUCHST = "ABCDEFGHIJKL";
 const fmtP = (p) => (p == null ? "–" : String(Math.round(p * 100) / 100).replace(".", "."));
@@ -12,8 +13,8 @@ const fmtP = (p) => (p == null ? "–" : String(Math.round(p * 100) / 100).repla
 const sprechText = (t) => [t.inhalt.frage, ...(t.inhalt.optionen || []).map((o, k) => `${BUCHST[k]}: ${o.text}`)].filter(Boolean).join(". ").replace(/[*$\\{}]/g, " ").replace(/\^/g, " hoch ");
 function Vorlesen({ t }) {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
-  const los = () => { const u = new SpeechSynthesisUtterance(sprechText(t)); u.lang = "de-CH"; u.rate = .95; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); };
-  return <button type="button" className="knopf klein-knopf leise-knopf vorlesen" onClick={los} aria-label="Aufgabe vorlesen">Vorlesen</button>;
+  const los = () => { const u = new SpeechSynthesisUtterance(sprechText(t)); u.lang = locale(); u.rate = .95; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); };
+  return <button type="button" className="knopf klein-knopf leise-knopf vorlesen" onClick={los} aria-label={tr("Aufgabe vorlesen")}>{tr("Vorlesen")}</button>;
 }
 
 export default function Pruefungsblatt({ p, teile, antworten, setAntwort, zeigeLoesung, auswertung, schluessel = "vorschau", kopf, nurLesen, alleTeile, vorlesen }) {
@@ -26,15 +27,15 @@ export default function Pruefungsblatt({ p, teile, antworten, setAntwort, zeigeL
     <article className={"blatt" + (nurLesen ? " nur-lesen" : "")} aria-label={`Prüfung ${p.titel}`}>
       <header className="blatt-kopf">
         <div>
-          <p className="blatt-fach">{p.fach} {p.klasse}{p.datum ? `, ${new Date(p.datum).toLocaleDateString("de-CH")}` : ""}{p.dauer_min ? `, ${p.dauer_min} Minuten` : ""}</p>
+          <p className="blatt-fach">{p.fach} {p.klasse}{p.datum ? `, ${new Date(p.datum).toLocaleDateString(locale())}` : ""}{p.dauer_min ? `, ${p.dauer_min} Minuten` : ""}</p>
           <h1>{p.titel}</h1>
         </div>
-        <div className="blatt-total"><span>Punkte</span><b>{auswertung ? `${fmtP(auswertung.punkte)} / ${fmtP(total)}` : `___ / ${fmtP(total)}`}</b>{auswertung && auswertung.note != null && <span className="blatt-note">Note {fmtNote(auswertung.note)}</span>}</div>
+        <div className="blatt-total"><span>{tr("Punkte")}</span><b>{auswertung ? `${fmtP(auswertung.punkte)} / ${fmtP(total)}` : `___ / ${fmtP(total)}`}</b>{auswertung && auswertung.note != null && <span className="blatt-note">{tr("Note")} {fmtNote(auswertung.note)}</span>}</div>
       </header>
       {kopf}
       {(p.einstellungen?.hinweise || p.einstellungen?.hilfsmittel) && <div className="blatt-hinweis">
         {p.einstellungen.hinweise && <Formatiert text={p.einstellungen.hinweise} />}
-        {p.einstellungen.hilfsmittel && <p><b>Erlaubte Hilfsmittel:</b> {p.einstellungen.hilfsmittel}</p>}
+        {p.einstellungen.hilfsmittel && <p><b>{tr("Erlaubte Hilfsmittel:")}</b> {p.einstellungen.hilfsmittel}</p>}
       </div>}
       {teile.map((t, k) => t.typ === "abschnitt"
         ? <section key={t.id || k} className="blatt-abschnitt">{t.inhalt.titel && <h2>{t.inhalt.titel}</h2>}{t.inhalt.text && <Formatiert text={t.inhalt.text} className="lesetext" />}</section>
@@ -54,7 +55,7 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
     case "einfach": case "mehrfach": {
       const mehr = t.typ === "mehrfach", sel = mehr ? (Array.isArray(wert) ? wert : []) : wert;
       koerper = <div className="wahl" role={mehr ? "group" : "radiogroup"} aria-labelledby={fragId}>
-        {mehr && <p className="leise klein">Mehrere Antworten können richtig sein.</p>}
+        {mehr && <p className="leise klein">{tr("Mehrere Antworten können richtig sein.")}</p>}
         {optionen.map((o, k) => {
           const an = mehr ? sel.includes(o.id) : sel === o.id;
           const richtig = mehr ? (l.richtig || []).includes(o.id) : l.richtig === o.id;
@@ -67,9 +68,9 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
       break;
     }
     case "kurz": koerper = <><input className="antwort-feld" value={wert || ""} readOnly={nurLesen} onChange={(e) => setWert(e.target.value)} aria-labelledby={fragId} autoComplete="off" spellCheck={false} />
-      {zeigeLoesung && <p className="loesung-text">Lösung: {(l.antworten || []).join(" oder ")}</p>}</>; break;
+      {zeigeLoesung && <p className="loesung-text">{tr("Lösung:")} {(l.antworten || []).join(" oder ")}</p>}</>; break;
     case "zahl": koerper = <><span className="zahl-antwort"><input className="antwort-feld" inputMode="decimal" value={wert || ""} readOnly={nurLesen} onChange={(e) => setWert(e.target.value)} aria-labelledby={fragId} autoComplete="off" style={{ width: 180 }} />{i.einheit && <span>{i.einheit}</span>}</span>
-      {zeigeLoesung && <p className="loesung-text">Lösung: {String(l.wert)}{l.toleranz ? ` (± ${l.toleranz})` : ""} {i.einheit}</p>}</>; break;
+      {zeigeLoesung && <p className="loesung-text">{tr("Lösung:")} {String(l.wert)}{l.toleranz ? ` (± ${l.toleranz})` : ""} {i.einheit}</p>}</>; break;
     case "luecken": {
       const { teile: stuecke, luecken } = lueckenLesen(i.text);
       const a = Array.isArray(wert) ? wert : [];
@@ -86,7 +87,7 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
       const a = wert && typeof wert === "object" ? wert : {};
       koerper = <div className="zuordnung">{links.map((x) => <label key={x.id} className="zuordnung-zeile">
         <Formatiert text={x.text} als="span" />
-        <select value={a[x.id] || ""} disabled={nurLesen} onChange={(e) => setWert({ ...a, [x.id]: e.target.value })}><option value="">wählen …</option>{rechts.map((r) => <option key={r.id} value={r.id}>{r.text}</option>)}</select>
+        <select value={a[x.id] || ""} disabled={nurLesen} onChange={(e) => setWert({ ...a, [x.id]: e.target.value })}><option value="">{tr("wählen …")}</option>{rechts.map((r) => <option key={r.id} value={r.id}>{r.text}</option>)}</select>
         {zeigeLoesung && i.paare && <span className="loesung-text">{i.paare.find((p) => p.id === x.id).rechts}</span>}
       </label>)}</div>;
       break;
@@ -101,19 +102,19 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
           {!nurLesen && <><button type="button" className="knopf leise-knopf klein-knopf" disabled={!k} onClick={() => tausch(k, -1)} aria-label={`${x.text} nach oben`}>↑</button>
           <button type="button" className="knopf leise-knopf klein-knopf" disabled={k === reihe.length - 1} onClick={() => tausch(k, 1)} aria-label={`${x.text} nach unten`}>↓</button></>}
         </span></li>; })}</ol>;
-      if (zeigeLoesung && t.loesung) koerper = <>{koerper}<p className="loesung-text">Lösung: {e.map((x) => x.text).join(" → ")}</p></>;
+      if (zeigeLoesung && t.loesung) koerper = <>{koerper}<p className="loesung-text">{tr("Lösung:")} {e.map((x) => x.text).join(" → ")}</p></>;
       break;
     }
     case "formel": koerper = <>
       <FormelEingabe id={`e-${schluessel}`} wert={wert} onChange={setWert} disabled={nurLesen} label={i.variablen ? `Ihre Antwort (Variablen: ${i.variablen})` : "Ihre Antwort"} />
-      {zeigeLoesung && l.ausdruck && <div className="loesung-text">Lösung: <FormelVorschau eingabe={l.ausdruck} />{l.form === "ausmultipliziert" ? " (ausmultipliziert)" : ""}</div>}</>; break;
+      {zeigeLoesung && l.ausdruck && <div className="loesung-text">{tr("Lösung:")} <FormelVorschau eingabe={l.ausdruck} />{l.form === "ausmultipliziert" ? " (ausmultipliziert)" : ""}</div>}</>; break;
     case "freitext": {
       const w = String(wert || "").trim() ? String(wert).trim().split(/\s+/).length : 0;
       koerper = <>{i.raster && i.raster.length > 0 && <details className="raster-sicht"><summary>Bewertungsraster ({i.raster.length} Kriterien)</summary>
           <ul>{i.raster.map((k, ki) => <li key={ki}><b>{k.kriterium}</b><span>{k.stufen.map((st) => `${st.punkte} P.${st.text ? ": " + st.text : ""}`).join(" · ")}</span></li>)}</ul></details>}
         <textarea className="freitext" rows={i.zeilen || 8} value={wert || ""} readOnly={nurLesen} onChange={(e) => setWert(e.target.value)} aria-labelledby={fragId} style={{ minHeight: `${(i.zeilen || 8) * 1.9 + 1}rem` }} />
         <div className="leise klein" style={{ textAlign: "right" }}>{w} {w === 1 ? "Wort" : "Wörter"}</div>
-        {zeigeLoesung && l.erwartung && <div className="loesung-text"><b>Erwartung:</b> <Formatiert text={l.erwartung} als="span" /></div>}</>;
+        {zeigeLoesung && l.erwartung && <div className="loesung-text"><b>{tr("Erwartung:")}</b> <Formatiert text={l.erwartung} als="span" /></div>}</>;
       break;
     }
   }
@@ -121,11 +122,11 @@ function Aufgabe({ t, nr, wert, setWert: setze, zeigeLoesung, ergebnis, mischen:
     <section id={t.id ? "blatt-" + t.id : undefined} className={"blatt-aufgabe" + (ergebnis ? (ergebnis.punkte == null ? " offen" : ergebnis.punkte >= Number(t.punkte) ? " voll" : ergebnis.punkte > 0 ? " teil" : " null") : "")}>
       <div className="blatt-nr" aria-hidden="true">{nr}</div>
       <div className="blatt-inhalt">
-        <h3 id={fragId} className="sr">Aufgabe {nr}</h3>
+        <h3 id={fragId} className="sr">{tr("Aufgabe")} {nr}</h3>
         {vorlesen && <Vorlesen t={t} />}
         {i.frage && <Formatiert text={i.frage} className="frage" />}
         {koerper}
-        {ergebnis && ergebnis.kommentar && <div className="kommentar-lp"><b>Kommentar:</b> {ergebnis.kommentar}</div>}
+        {ergebnis && ergebnis.kommentar && <div className="kommentar-lp"><b>{tr("Kommentar:")}</b> {ergebnis.kommentar}</div>}
       </div>
       <div className="blatt-punkte" title={ergebnis && !ergebnis.automatisch ? "Von Hand bewerten" : undefined}>
         <span>{ergebnis ? (ergebnis.punkte == null ? "?" : fmtP(ergebnis.punkte)) : ""}</span><i>/ {fmtP(Number(t.punkte))}</i>

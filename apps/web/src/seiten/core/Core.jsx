@@ -11,6 +11,7 @@ import Datenschutz from "./Datenschutz.jsx";
 import Vertretungen from "./Vertretungen.jsx";
 import Lernumgebung from "./Lernumgebung.jsx";
 import { Einrichtung, Fruehwarnung, Auswertungen, Ausgleich } from "./Einstieg.jsx";
+import { Jahreswechsel, Notenexport } from "./Jahr.jsx";
 import "./core.css";
 
 const TAGE = ["", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -19,9 +20,9 @@ const RAUM_ART = { zimmer: "Schulzimmer", labor: "Labor", informatik: "Informati
 const AENDERUNG = { ausfall: "fällt aus", raum: "Raumwechsel", vertretung: "Vertretung", zusatz: "Zusatzlektion" };
 const KONFLIKT = { raum: "Raum doppelt belegt", lehrperson: "Lehrperson doppelt eingeteilt", klasse: "Klasse doppelt eingeteilt" };
 const BEREICHE = [["", "Heute"], ["einrichtung", "Einrichtung"], ["stundenplan", "Stundenplan"], ["raeume", "Räume"], ["personal", "Personal"], ["vertretungen", "Vertretungen"], ["absenzen", "Absenzen"],
-  ["fruehwarnung", "Frühwarnung"], ["ausgleich", "Nachteilsausgleich"], ["auswertungen", "Auswertungen"], ["verwaltung", "Verwaltung"]];
+  ["fruehwarnung", "Frühwarnung"], ["ausgleich", "Nachteilsausgleich"], ["auswertungen", "Auswertungen"], ["notenexport", "Notenexport"], ["jahreswechsel", "Schuljahreswechsel"], ["verwaltung", "Verwaltung"]];
 // Wer sieht welchen Bereich (die Rechte prüft der Server)
-const SICHTBAR = { absenzen: (d) => d.absenzen, einrichtung: (d) => d.einstellungen, fruehwarnung: (d) => d.leitung || d.klp, ausgleich: (d) => d.leitung || d.lehrperson, auswertungen: (d) => d.leitung };
+const SICHTBAR = { absenzen: (d) => d.absenzen, einrichtung: (d) => d.einstellungen, fruehwarnung: (d) => d.leitung || d.klp, ausgleich: (d) => d.leitung || d.lehrperson, auswertungen: (d) => d.leitung, notenexport: (d) => d.leitung || d.klp, jahreswechsel: (d) => d.einstellungen };
 const plusTag = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const heuteISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
 
@@ -50,6 +51,8 @@ export default function Core() {
     {bereich === "fruehwarnung" && <div className="core-seite"><Fruehwarnung kurz={kurz} /></div>}
     {bereich === "auswertungen" && <div className="core-seite"><Auswertungen /></div>}
     {bereich === "ausgleich" && <div className="core-seite"><Ausgleich /></div>}
+    {bereich === "notenexport" && <div className="core-seite"><Notenexport /></div>}
+    {bereich === "jahreswechsel" && <div className="core-seite"><Jahreswechsel /></div>}
   </div>;
 }
 

@@ -6,12 +6,13 @@ import { api } from "../../api.js";
 import { Dialog, Marke } from "../../ui.jsx";
 import Pruefungsblatt from "./Pruefungsblatt.jsx";
 import Taschenrechner from "./Taschenrechner.jsx";
+import { t as tr, locale } from "../../sprache/index.js";
 
 const LU = typeof window !== "undefined" ? window.trimezLernumgebung : undefined; // nur in der App vorhanden
 
 const ablage = { lesen: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } }, schreiben: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, weg: (k) => { try { localStorage.removeItem(k); } catch {} } };
 const istOffline = (e) => e && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);
-const uhr = (t) => new Date(t).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+const uhr = (t) => new Date(t).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 const istBeantwortet = (w) => w !== undefined && w !== null && w !== "" && !(Array.isArray(w) && !w.some((x) => x !== "" && x != null)) && !(typeof w === "object" && !Array.isArray(w) && !Object.values(w).some(Boolean));
 
 export default function Pruefungsmodus() {
@@ -29,7 +30,7 @@ export default function Pruefungsmodus() {
   useEffect(() => { laden(); }, [laden]);
   if (fehler && fehler.feld === "lernumgebung") return <LernumgebungNoetig text={fehler.message} kurz={kurz} />;
   if (fehler) return <div className="pm-voll"><div className="hinweis fehler">{fehler.message}</div></div>;
-  if (!d) return <div className="pm-voll"><p className="leise">Prüfung wird geladen …</p></div>;
+  if (!d) return <div className="pm-voll"><p className="leise">{tr("Prüfung wird geladen …")}</p></div>;
   if (d.status === "abgegeben") return <Quittung d={d} kurz={kurz} vid={vid} />;
   return <Schreiben d={d} vid={vid} neuLaden={laden} />;
 }
@@ -143,42 +144,42 @@ function Schreiben({ d, vid, neuLaden }) {
     <div className={"pm" + (d.pruefung.ausgleich?.gross ? " pm-gross" : "")}>
       <header className="pm-leiste">
         <div className="pm-titel"><span className="wappen klein"><Marke /></span><div><b>{d.pruefung.titel}</b><span>{d.pruefung.fach} {d.pruefung.klasse}</span></div></div>
-        {rest != null && <div className={"pm-zeit" + (rest < 5 * 60000 ? " knapp" : "")} role="timer" aria-live={rest < 60000 ? "assertive" : "off"} aria-label={`Noch ${min} Minuten`}>{String(min).padStart(2, "0")}:{String(sek).padStart(2, "0")}<small>verbleibend</small></div>}
-        <div className="pm-status" aria-live="polite">{zustand.art === "offline" ? <span className="offline">Keine Verbindung. Ihre Antworten sind auf diesem Gerät gesichert und werden gesendet, sobald das Netz zurück ist.</span>
-          : zustand.art === "fehler" ? <span className="offline">{zustand.text}</span> : zustand.art === "sendet" ? "Wird gespeichert …" : zustand.zeit ? `Gespeichert ${zustand.zeit.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "Bereit"}</div>
+        {rest != null && <div className={"pm-zeit" + (rest < 5 * 60000 ? " knapp" : "")} role="timer" aria-live={rest < 60000 ? "assertive" : "off"} aria-label={`Noch ${min} Minuten`}>{String(min).padStart(2, "0")}:{String(sek).padStart(2, "0")}<small>{tr("verbleibend")}</small></div>}
+        <div className="pm-status" aria-live="polite">{zustand.art === "offline" ? <span className="offline">{tr("Keine Verbindung. Ihre Antworten sind auf diesem Gerät gesichert und werden gesendet, sobald das Netz zurück ist.")}</span>
+          : zustand.art === "fehler" ? <span className="offline">{zustand.text}</span> : zustand.art === "sendet" ? "Wird gespeichert …" : zustand.zeit ? `Gespeichert ${zustand.zeit.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "Bereit"}</div>
         {(e.rechner || e.notizbuch || (e.seiten && e.seiten.length > 0)) && <div className="pm-hilfe">
-          {e.rechner && <button className="knopf klein-knopf" onClick={() => setRechner(!rechner)} aria-pressed={rechner}>Taschenrechner</button>}
-          {e.notizbuch && <button className="knopf klein-knopf" onClick={() => setNotiz(!notiz)} aria-pressed={notiz}>Notizbuch</button>}
-          {e.seiten && e.seiten.length > 0 && <><button className="knopf klein-knopf" onClick={() => setHilfe(!hilfe)} aria-expanded={hilfe}>Erlaubte Seiten</button>
+          {e.rechner && <button className="knopf klein-knopf" onClick={() => setRechner(!rechner)} aria-pressed={rechner}>{tr("Taschenrechner")}</button>}
+          {e.notizbuch && <button className="knopf klein-knopf" onClick={() => setNotiz(!notiz)} aria-pressed={notiz}>{tr("Notizbuch")}</button>}
+          {e.seiten && e.seiten.length > 0 && <><button className="knopf klein-knopf" onClick={() => setHilfe(!hilfe)} aria-expanded={hilfe}>{tr("Erlaubte Seiten")}</button>
             {hilfe && <div className="pm-seiten" role="menu">{e.seiten.map((x) => <button key={x.url} role="menuitem" onClick={() => seiteOeffnen(x.url)}><b>{x.titel}</b><span>{x.url.replace(/^https:\/\//, "")}</span></button>)}</div>}</>}
         </div>}
-        {d.pruefung.ausgleich?.zeit_min > 0 && <span className="pm-ausgleich" title="Nachteilsausgleich: mehr Zeit ist in der Uhr schon eingerechnet">+{d.pruefung.ausgleich.zeit_min} Min.</span>}
-        {LU && <span className="pm-lu" title={`Lernumgebung ${LU.version}`}>gesperrt</span>}
-        <button className="knopf haupt-knopf" onClick={() => { senden(); setAbgeben(true); }}>Abgeben</button>
+        {d.pruefung.ausgleich?.zeit_min > 0 && <span className="pm-ausgleich" title={tr("Nachteilsausgleich: mehr Zeit ist in der Uhr schon eingerechnet")}>+{d.pruefung.ausgleich.zeit_min} {tr("Min.")}</span>}
+        {LU && <span className="pm-lu" title={`Lernumgebung ${LU.version}`}>{tr("gesperrt")}</span>}
+        <button className="knopf haupt-knopf" onClick={() => { senden(); setAbgeben(true); }}>{tr("Abgeben")}</button>
       </header>
       {rechner && <Taschenrechner zu={() => setRechner(false)} />}
-      {notiz && e.notizbuch && <div className="pm-notizbuch" role="dialog" aria-label="Kursnotizbuch">
-        <div className="pm-notizbuch-kopf"><b>Kursnotizbuch</b><button className="knopf klein-knopf" onClick={() => setNotiz(false)}>Schliessen</button></div>
-        <iframe src={`/s/${kurz}/notizbuch/${e.unterricht_id}?eingebettet=1`} title="Kursnotizbuch" />
+      {notiz && e.notizbuch && <div className="pm-notizbuch" role="dialog" aria-label={tr("Kursnotizbuch")}>
+        <div className="pm-notizbuch-kopf"><b>{tr("Kursnotizbuch")}</b><button className="knopf klein-knopf" onClick={() => setNotiz(false)}>{tr("Schliessen")}</button></div>
+        <iframe src={`/s/${kurz}/notizbuch/${e.unterricht_id}?eingebettet=1`} title={tr("Kursnotizbuch")} />
       </div>}
-      {verlassen && <div className="pm-warnung" role="alert"><span>Sie haben das Prüfungsfenster verlassen. Das wird der Lehrperson angezeigt.</span><button className="knopf klein-knopf" onClick={() => setVerlassen(false)}>Verstanden</button></div>}
+      {verlassen && <div className="pm-warnung" role="alert"><span>{tr("Sie haben das Prüfungsfenster verlassen. Das wird der Lehrperson angezeigt.")}</span><button className="knopf klein-knopf" onClick={() => setVerlassen(false)}>{tr("Verstanden")}</button></div>}
       <div className="pm-koerper">
-        {!einzeln && <nav className="pm-navi" aria-label="Aufgaben">
+        {!einzeln && <nav className="pm-navi" aria-label={tr("Aufgaben")}>
           {aufgaben.map((t, k) => <button key={t.id} className={istBeantwortet(antworten[t.id]) ? "ja" : ""} onClick={() => document.getElementById("blatt-" + t.id)?.scrollIntoView({ behavior: "smooth", block: "start" })} aria-label={`Aufgabe ${k + 1}${istBeantwortet(antworten[t.id]) ? ", beantwortet" : ""}`}>{k + 1}</button>)}
-          <span className="pm-navi-zahl">{beantwortet} von {aufgaben.length}</span>
+          <span className="pm-navi-zahl">{beantwortet} {tr("von")} {aufgaben.length}</span>
         </nav>}
         <main className="pm-blatt">
           <Pruefungsblatt p={{ ...d.pruefung, einstellungen: { ...d.pruefung.einstellungen, mischen: false } }} teile={sichtbar} alleTeile={d.teile} antworten={antworten} setAntwort={setAntwort} schluessel={vid} vorlesen={!!d.pruefung.ausgleich?.vorlesen}
-            kopf={einzeln ? <p className="leise klein" style={{ marginTop: 12 }}>Aufgabe {Math.min(pos + 1, aufgaben.length)} von {aufgaben.length}. Zurückblättern ist bei dieser Prüfung nicht möglich.</p> : null} />
+            kopf={einzeln ? <p className="leise klein" style={{ marginTop: 12 }}>{tr("Aufgabe")} {Math.min(pos + 1, aufgaben.length)} {tr("von")} {aufgaben.length}{tr(". Zurückblättern ist bei dieser Prüfung nicht möglich.")}</p> : null} />
           {einzeln && <div className="reihe" style={{ justifyContent: "flex-end", maxWidth: 860, margin: "18px auto" }}>
-            {pos < aufgaben.length - 1 ? <button className="knopf haupt-knopf" onClick={() => { if (confirm("Zur nächsten Aufgabe? Sie können danach nicht mehr zurück.")) weiter(); }}>Nächste Aufgabe</button>
-              : <button className="knopf haupt-knopf" onClick={() => { senden(); setAbgeben(true); }}>Prüfung abgeben</button>}
+            {pos < aufgaben.length - 1 ? <button className="knopf haupt-knopf" onClick={() => { if (confirm("Zur nächsten Aufgabe? Sie können danach nicht mehr zurück.")) weiter(); }}>{tr("Nächste Aufgabe")}</button>
+              : <button className="knopf haupt-knopf" onClick={() => { senden(); setAbgeben(true); }}>{tr("Prüfung abgeben")}</button>}
           </div>}
         </main>
       </div>
       <AbgabeDialog offen={abgeben} zu={() => setAbgeben(false)} aufgaben={aufgaben} antworten={antworten} vid={vid} senden={senden} warte={warte} fertig={() => { ablage.weg(SCHL); neuLaden(); }}
         vormerken={() => { ablage.schreiben(`${SCHL}:abgabe`, { zeit: Date.now() }); setAbgeben(false); setVorgemerkt(true); }} />
-      {vorgemerkt && <div className="pm-vorgemerkt" role="status"><div><b>Abgabe vorgemerkt</b><p>Gerade gibt es keine Verbindung. Ihre Antworten sind auf diesem Gerät gesichert und die Abgabe wird gesendet, sobald das Netz zurück ist. Bitte lassen Sie den Computer offen und an.</p></div></div>}
+      {vorgemerkt && <div className="pm-vorgemerkt" role="status"><div><b>{tr("Abgabe vorgemerkt")}</b><p>{tr("Gerade gibt es keine Verbindung. Ihre Antworten sind auf diesem Gerät gesichert und die Abgabe wird gesendet, sobald das Netz zurück ist. Bitte lassen Sie den Computer offen und an.")}</p></div></div>}
     </div>);
 }
 
@@ -193,13 +194,13 @@ function AbgabeDialog({ offen, zu, aufgaben, antworten, vid, senden, warte, fert
       await api(`/api/versuche/${vid}/abgeben`, { methode: "POST" }); fertig();
     } catch (e) { if (istOffline(e)) { setLaeuft(false); vormerken(); return; } setFehler(e.message); setLaeuft(false); }
   };
-  return <Dialog offen={offen} titel="Prüfung abgeben?" onZu={zu}>
+  return <Dialog offen={offen} titel={tr("Prüfung abgeben?")} onZu={zu}>
     <div className="stapel" style={{ gap: 14 }}>
       {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
-      <p>Sie haben <b>{aufgaben.length - offenListe.length} von {aufgaben.length}</b> Aufgaben beantwortet.</p>
-      {offenListe.length > 0 && <p className="hinweis">Noch ohne Antwort: Aufgabe {offenListe.join(", ")}</p>}
-      <p className="leise klein">Nach der Abgabe können Sie nichts mehr ändern. Sie erhalten eine Quittung.</p>
-      <div className="reihe" style={{ justifyContent: "flex-end" }}><button className="knopf leise-knopf" onClick={zu}>Weiterschreiben</button><button className="knopf haupt-knopf" onClick={los} disabled={laeuft}>{laeuft ? "Wird abgegeben …" : "Jetzt abgeben"}</button></div>
+      <p>{tr("Sie haben")} <b>{aufgaben.length - offenListe.length} {tr("von")} {aufgaben.length}</b> {tr("Aufgaben beantwortet.")}</p>
+      {offenListe.length > 0 && <p className="hinweis">{tr("Noch ohne Antwort: Aufgabe")} {offenListe.join(", ")}</p>}
+      <p className="leise klein">{tr("Nach der Abgabe können Sie nichts mehr ändern. Sie erhalten eine Quittung.")}</p>
+      <div className="reihe" style={{ justifyContent: "flex-end" }}><button className="knopf leise-knopf" onClick={zu}>{tr("Weiterschreiben")}</button><button className="knopf haupt-knopf" onClick={los} disabled={laeuft}>{laeuft ? "Wird abgegeben …" : "Jetzt abgeben"}</button></div>
     </div>
   </Dialog>;
 }
@@ -211,16 +212,16 @@ function Quittung({ d, kurz }) {
     <div className="pm-voll">
       <div className="quittung">
         <div className="quittung-haken" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><path d="M12 25l8 8 16-18" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
-        <h1>Abgegeben</h1>
+        <h1>{tr("Abgegeben")}</h1>
         <p className="leise">{d.pruefung.titel}, {d.pruefung.fach} {d.pruefung.klasse}</p>
         <dl>
-          <div><dt>Zeit</dt><dd>{new Date(q.abgegeben_am).toLocaleString("de-CH", { dateStyle: "medium", timeStyle: "medium" })}</dd></div>
-          <div><dt>Beantwortet</dt><dd>{q.beantwortet} von {q.aufgaben} Aufgaben</dd></div>
-          <div><dt>Art</dt><dd>{q.abgabe_art === "zeit" ? "automatisch bei Zeitablauf" : q.abgabe_art === "lehrperson" ? "von der Lehrperson eingezogen" : "selbst abgegeben"}</dd></div>
-          <div><dt>Prüfnummer</dt><dd className="quittung-hash">{teile.join(" ")}</dd></div>
+          <div><dt>{tr("Zeit")}</dt><dd>{new Date(q.abgegeben_am).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "medium" })}</dd></div>
+          <div><dt>{tr("Beantwortet")}</dt><dd>{q.beantwortet} {tr("von")} {q.aufgaben} {tr("Aufgaben")}</dd></div>
+          <div><dt>{tr("Art")}</dt><dd>{q.abgabe_art === "zeit" ? "automatisch bei Zeitablauf" : q.abgabe_art === "lehrperson" ? "von der Lehrperson eingezogen" : "selbst abgegeben"}</dd></div>
+          <div><dt>{tr("Prüfnummer")}</dt><dd className="quittung-hash">{teile.join(" ")}</dd></div>
         </dl>
-        <p className="leise klein">Mit der Prüfnummer lässt sich nachweisen, dass genau diese Antworten angekommen sind.</p>
-        <button className="knopf" onClick={() => nav(`/s/${kurz}/`)}>Zur Übersicht</button>
+        <p className="leise klein">{tr("Mit der Prüfnummer lässt sich nachweisen, dass genau diese Antworten angekommen sind.")}</p>
+        <button className="knopf" onClick={() => nav(`/s/${kurz}/`)}>{tr("Zur Übersicht")}</button>
       </div>
     </div>);
 }
@@ -249,26 +250,26 @@ export function LernumgebungNoetig({ text, kurz }) {
     <div className="pm-voll">
       <div className="quittung" style={{ textAlign: "left", justifyItems: "start" }}>
         <span className="wappen"><Marke /></span>
-        <h1 style={{ fontSize: "1.5rem" }}>RESCOOL wechselt in den Prüfungsmodus</h1>
-        <p>Der Computer wird für die Prüfung gesperrt. Melde dich danach nochmals an und gib den Code von der Tafel ein. Nach der Abgabe geht RESCOOL normal weiter.</p>
+        <h1 style={{ fontSize: "1.5rem" }}>{tr("RESCOOL wechselt in den Prüfungsmodus")}</h1>
+        <p>{tr("Der Computer wird für die Prüfung gesperrt. Melde dich danach nochmals an und gib den Code von der Tafel ein. Nach der Abgabe geht RESCOOL normal weiter.")}</p>
         {onyxFehler && <div className="hinweis fehler">{onyxFehler}</div>}
-        {countdown !== null && <div className="hinweis">Der Prüfungsmodus startet in {countdown} Sekunde{countdown === 1 ? "" : "n"}.</div>}
-        {gestartet && !onyxFehler && <div className="hinweis">Der Prüfungsmodus startet. Das kann ein paar Sekunden dauern.</div>}
-        <div className="reihe"><button className="knopf haupt-knopf" onClick={oeffnen}>{countdown !== null ? "Jetzt starten" : "Prüfungsmodus starten"}</button>{countdown !== null ? <button className="knopf" onClick={() => setCountdown(null)}>Abbrechen</button> : null}</div>
+        {countdown !== null && <div className="hinweis">{tr("Der Prüfungsmodus startet in")} {countdown} {tr("Sekunde")}{countdown === 1 ? "" : "n"}.</div>}
+        {gestartet && !onyxFehler && <div className="hinweis">{tr("Der Prüfungsmodus startet. Das kann ein paar Sekunden dauern.")}</div>}
+        <div className="reihe"><button className="knopf haupt-knopf" onClick={oeffnen}>{countdown !== null ? "Jetzt starten" : "Prüfungsmodus starten"}</button>{countdown !== null ? <button className="knopf" onClick={() => setCountdown(null)}>{tr("Abbrechen")}</button> : null}</div>
       </div>
     </div>);
   return (
     <div className="pm-voll">
       <div className="quittung" style={{ textAlign: "left", justifyItems: "start" }}>
         <span className="wappen"><Marke /></span>
-        <h1 style={{ fontSize: "1.5rem" }}>Diese Prüfung braucht die Lernumgebung</h1>
+        <h1 style={{ fontSize: "1.5rem" }}>{tr("Diese Prüfung braucht die Lernumgebung")}</h1>
         <p>{text}</p>
         <ol className="schritte">
           <li>RESCOOL Lernumgebung installieren (einmalig, ohne Administratorrechte).</li>
-          <li>Lernumgebung öffnen und mit Ihrem Konto anmelden.</li>
-          <li>Auf der Übersicht den Code von der Tafel eingeben.</li>
+          <li>{tr("Lernumgebung öffnen und mit Ihrem Konto anmelden.")}</li>
+          <li>{tr("Auf der Übersicht den Code von der Tafel eingeben.")}</li>
         </ol>
-        <div className="reihe"><button className="knopf haupt-knopf" onClick={() => nav(`/s/${kurz}/lernumgebung`)}>Zur Lernumgebung</button><button className="knopf" onClick={() => nav(`/s/${kurz}/`)}>Zur Übersicht</button></div>
+        <div className="reihe"><button className="knopf haupt-knopf" onClick={() => nav(`/s/${kurz}/lernumgebung`)}>{tr("Zur Lernumgebung")}</button><button className="knopf" onClick={() => nav(`/s/${kurz}/`)}>{tr("Zur Übersicht")}</button></div>
       </div>
     </div>);
 }

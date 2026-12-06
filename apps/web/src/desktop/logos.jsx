@@ -129,6 +129,26 @@ const ZEICHEN = {
     <path d="M18 21h28M18 28h20" stroke="rgba(138,101,16,.45)" strokeWidth="3.2" strokeLinecap="round" />
     <path d="M37 40l-4 14 7-4 7 4-4-14" fill={GELB} /><circle cx="40" cy="38" r="7" fill={GELB} stroke="#8A6510" strokeWidth="2" />
   </>,
+  // Lager und Sonderwochen: Zelt vor Bergen
+  anlaesse: () => <>
+    <path d="M6 46l15-22 9 12 8-10 20 20z" fill={H} />
+    <path d="M18 52l14-26 14 26z" fill={W} />
+    <path d="M32 52l-5-10h10z" fill="#2E6B3F" />
+    <circle cx="48" cy="15" r="5" fill={GELB} />
+  </>,
+  // Wahlfächer: Wahlzettel mit Rangfolge
+  wahlen: () => <>
+    <rect x="13" y="9" width="38" height="46" rx="5" fill={W} />
+    <circle cx="22" cy="21" r="4.5" fill={GELB} /><path d="M30 21h14" stroke="rgba(122,62,157,.5)" strokeWidth="3.4" strokeLinecap="round" />
+    <circle cx="22" cy="33" r="4.5" fill="rgba(122,62,157,.35)" /><path d="M30 33h14" stroke="rgba(122,62,157,.5)" strokeWidth="3.4" strokeLinecap="round" />
+    <circle cx="22" cy="45" r="4.5" fill="rgba(122,62,157,.2)" /><path d="M30 45h10" stroke="rgba(122,62,157,.5)" strokeWidth="3.4" strokeLinecap="round" />
+  </>,
+  // Rückmeldung: Sprechblase mit Skala
+  feedback: () => <>
+    <path d="M10 16a6 6 0 0 1 6-6h32a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H28l-10 9v-9h-2a6 6 0 0 1-6-6z" fill={W} />
+    <rect x="18" y="29" width="5" height="7" rx="1.5" fill="rgba(11,110,138,.4)" /><rect x="26" y="25" width="5" height="11" rx="1.5" fill="rgba(11,110,138,.55)" />
+    <rect x="34" y="21" width="5" height="15" rx="1.5" fill="rgba(11,110,138,.7)" /><rect x="42" y="17" width="5" height="19" rx="1.5" fill={GELB} />
+  </>,
   eltern: () => <>
     <circle cx="24" cy="20" r="8" fill={W} /><path d="M9 52c1-11 7-17 15-17s14 6 15 17z" fill={W} />
     <circle cx="43" cy="30" r="6" fill={H} /><path d="M32 52c.8-8 5-12.5 11-12.5S53.2 44 54 52z" fill={H} />

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { B, H, FARBEN, hoehen, relief, linienSvg } from "./karte.js";
+import { t as tr, locale } from "../sprache/index.js";
 
 /** Dunkles Thema des Geräts (respektiert die Einstellung «hell» der App) */
 export function useNacht() {
@@ -26,7 +27,7 @@ export function Karte({ nacht }) {
 
 /* ---------- Wegweiser ---------- */
 const tagISO = (d) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
-const hm = (d) => new Date(d).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+const hm = (d) => new Date(d).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 // Gehzeit wie auf dem Wanderwegweiser: «12 min», «1 h 05 min»
 function gehzeit(ms) {
   const m = Math.max(1, Math.round(ms / 60000));
@@ -43,7 +44,7 @@ function zusammenfassen(liste) {
   }
   return out;
 }
-const AENDERUNG = { raum: "Raumwechsel", vertretung: "Vertretung", zusatz: "Zusatzlektion" };
+const AENDERUNG = { get raum() { return tr("Raumwechsel"); }, get vertretung() { return tr("Vertretung"); }, get zusatz() { return tr("Zusatzlektion"); } };
 
 export function Wegweiser({ oeffnen, lehrt }) {
   const [liste, setListe] = useState(null);
@@ -73,11 +74,11 @@ export function Wegweiser({ oeffnen, lehrt }) {
   if (!laeuft && !zeigen.length) return null;
   const ziel = (e) => (lehrt ? `/unterricht/${e.unterricht_id}/lektion` : `/notizbuch/${e.unterricht_id}`);
   const name = (e) => `${lehrt ? e.klasse + " " : ""}${e.fach}${e.gruppe ? ` (${e.gruppe})` : ""}`;
-  const tagName = (d) => new Date(d + "T12:00:00").toLocaleDateString("de-CH", { weekday: "long" });
-  return <nav className="wegweiser" aria-label="Nächste Lektionen">
+  const tagName = (d) => new Date(d + "T12:00:00").toLocaleDateString(locale(), { weekday: "long" });
+  return <nav className="wegweiser" aria-label={tr("Nächste Lektionen")}>
     {laeuft && <button type="button" className="wegweiser-standort" onClick={() => oeffnen(ziel(laeuft))}>
       <span className="wegweiser-ort">{name(laeuft)}</span>
-      <span className="wegweiser-detail">Jetzt{laeuft.raum ? `, Zimmer ${laeuft.raum}` : ""}, bis {hm(laeuft.bis)}</span>
+      <span className="wegweiser-detail">{tr("Jetzt")}{laeuft.raum ? `, ${tr("Zimmer")} ${laeuft.raum}` : ""}{tr(", bis")} {hm(laeuft.bis)}</span>
     </button>}
     {!ziele.length && naechsterTag.length > 0 && <p className="wegweiser-tag">{tagName(naechsterTag[0].datum)}</p>}
     {zeigen.map((e) => {
@@ -85,8 +86,8 @@ export function Wegweiser({ oeffnen, lehrt }) {
       const achtung = e.aenderung && !aus;
       const raum = (e.aenderung && e.aenderung.raum) || e.raum;
       return <button key={e.datum + e.lektion + e.unterricht_id} type="button" className={"wegweiser-blatt" + (aus ? " aus" : "") + (achtung ? " achtung" : "")} onClick={() => oeffnen(ziel(e))}
-        aria-label={`${name(e)}${raum ? `, Zimmer ${raum}` : ""}, ${aus ? "fällt aus" : e.datum === heute ? `in ${gehzeit(new Date(e.von) - jetzt)}` : `um ${hm(e.von)}`}`}>
-        <span className="wegweiser-ziel"><b>{name(e)}</b><span>{aus ? "fällt aus" : [raum && `Zimmer ${raum}`, achtung && AENDERUNG[e.aenderung.art]].filter(Boolean).join(", ") || hm(e.von)}</span></span>
+        aria-label={`${name(e)}${raum ? `, ${tr("Zimmer")} ${raum}` : ""}, ${aus ? tr("fällt aus") : e.datum === heute ? tr("in {zeit}", { zeit: gehzeit(new Date(e.von) - jetzt) }) : tr("um {zeit}", { zeit: hm(e.von) })}`}>
+        <span className="wegweiser-ziel"><b>{name(e)}</b><span>{aus ? tr("fällt aus") : [raum && `${tr("Zimmer")} ${raum}`, achtung && AENDERUNG[e.aenderung.art]].filter(Boolean).join(", ") || hm(e.von)}</span></span>
         <span className="wegweiser-zeit">{aus ? hm(e.von) : e.datum === heute ? gehzeit(new Date(e.von) - jetzt) : hm(e.von)}</span>
       </button>;
     })}

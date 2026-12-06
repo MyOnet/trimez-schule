@@ -119,3 +119,12 @@ DO $$ DECLARE t text; BEGIN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO schule_app', t);
   END LOOP;
 END $$;
+
+-- Sprache der Schule schon vor der Anmeldung (Anmeldeseite)
+DROP FUNCTION schule_oeffentlich(text);
+CREATE FUNCTION schule_oeffentlich(p_kurzname text)
+RETURNS TABLE (id uuid, kurzname text, name text, ms boolean, eduid boolean, lokal boolean, edulog boolean, sprache text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
+$$ SELECT id, kurzname, name, ms_tenant IS NOT NULL, eduid_an, lokale_konten_an, edulog_an, sprache FROM schule WHERE kurzname = p_kurzname $$;
+REVOKE ALL ON FUNCTION schule_oeffentlich(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION schule_oeffentlich(text) TO schule_app;

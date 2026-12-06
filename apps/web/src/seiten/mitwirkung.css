@@ -1,0 +1,59 @@
+/* Rückmeldung, Wahlfächer, Lager und Sonderwochen, Schuljahreswechsel, Notenexport */
+.liste-einfach { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.liste-einfach > li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--flaeche); border: 1px solid var(--linie); flex-wrap: wrap; }
+.liste-einfach > li > div:first-child { flex: 1; min-width: 200px; display: grid; gap: 2px; }
+
+.umfrage { gap: 16px; }
+.umfrage h2 { margin: 0; }
+.umfrage-frage { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.umfrage-frage legend { font-weight: 700; margin-bottom: 8px; }
+.skala { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.skala label { display: grid; place-items: center; text-align: center; min-height: 52px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--linie2); background: var(--flaeche); cursor: pointer; font-size: .86rem; font-weight: 600; }
+.skala label input { position: absolute; opacity: 0; pointer-events: none; }
+.skala label:has(input:focus-visible) { outline: 2px solid var(--fokus); outline-offset: 2px; }
+.skala label.an { border-color: var(--gruen); background: var(--gruen-hell); box-shadow: 0 0 0 1px var(--gruen); }
+@media (max-width: 560px) { .skala { grid-template-columns: repeat(2, 1fr); } }
+.ergebnis-frage { display: grid; gap: 8px; }
+.skala-ergebnis { display: grid; gap: 4px; }
+.skala-ergebnis > div { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.skala-ergebnis > div > span { display: block; height: 10px; border-radius: 5px; background: var(--gruen); min-width: 2px; }
+.skala-ergebnis small { font-size: .8rem; color: var(--text2); }
+.freitexte { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+.wahl-angebote { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.wahl-angebot { display: grid; grid-template-columns: 32px 1fr; gap: 10px; align-items: start; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--linie2); background: var(--flaeche); color: var(--text); font: inherit; cursor: pointer; }
+.wahl-angebot small { display: block; color: var(--text2); font-size: .82rem; margin-top: 2px; }
+.wahl-angebot.an { border-color: var(--gruen); box-shadow: 0 0 0 1px var(--gruen); }
+.wahl-angebot:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+.wahl-rang { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; border: 2px dashed var(--linie2); color: var(--text2); }
+.wahl-angebot.an .wahl-rang { border: 0; background: var(--gruen); color: #fff; }
+.wahl-reihe { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+.wahl-reihe li span { display: inline-block; min-width: 200px; font-weight: 600; }
+
+.anlass { display: grid; gap: 12px; }
+.anlass-kopf { display: flex; justify-content: space-between; gap: 12px; align-items: start; flex-wrap: wrap; }
+.anlass-kopf h2 { margin: 6px 0 2px; }
+.anlass-kopf p { margin: 0; }
+.anlass-stand { font-weight: 800; font-size: .84rem; padding: 4px 10px; border-radius: 999px; background: var(--gelb-hell); color: var(--gelb-text); }
+.anlass-stand.ja { background: var(--gruen-hell); color: var(--gruen); }
+.anlass-stand.nein { background: var(--flaeche3); color: var(--text2); }
+.anlass-fakten { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: .94rem; }
+.anlass-fakten dt { color: var(--text2); }
+.anlass-fakten dd { margin: 0; }
+.anlass-programm summary { cursor: pointer; font-weight: 700; }
+.anlass-antwort { padding-top: 12px; border-top: 1px solid var(--linie); }
+
+.jw-klassen { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.jw-klasse { display: grid; gap: 10px; align-content: start; }
+.jw-kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.jw-kopf b { font-size: 1.1rem; }
+.jw-kopf input { width: 80px; min-height: 32px; padding: 3px 8px; font-weight: 800; }
+.jw-kopf small { flex-basis: 100%; }
+.jw-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; max-height: 320px; overflow: auto; }
+.jw-liste li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: 8px; font-size: .9rem; }
+.jw-liste select { width: auto; min-height: 30px; padding: 2px 6px; font-size: .84rem; }
+.jw-repetieren { background: var(--gelb-hell); }
+.jw-austritt { background: var(--flaeche2); }
+.jw-austritt > span:first-child { color: var(--text2); }
+.fw-summe .jw-warn b { color: var(--rot); }
+.jw-kuerzel { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }

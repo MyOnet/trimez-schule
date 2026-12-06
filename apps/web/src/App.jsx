@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useParams, useNa
 import { api } from "./api.js";
 import { MeldungAnbieter, Symbol, Marke, Wortmarke, initialen } from "./ui.jsx";
 import { TEXTE } from "@schule/shared";
+import { setzeSprache, geraeteSprache, t } from "./sprache/index.js";
 import Anmelden from "./seiten/Anmelden.jsx";
 import ZweiterFaktor from "./seiten/ZweiterFaktor.jsx";
 import Uebersicht from "./seiten/Uebersicht.jsx";
@@ -17,6 +18,9 @@ import Konto from "./seiten/Konto.jsx";
 import Notenbuch from "./seiten/Notenbuch.jsx";
 import Muendlich from "./seiten/Muendlich.jsx";
 import MeineNoten from "./seiten/MeineNoten.jsx";
+import Feedback from "./seiten/Feedback.jsx";
+import Wahlen from "./seiten/Wahlen.jsx";
+import Anlaesse from "./seiten/Anlaesse.jsx";
 import Material from "./seiten/Material.jsx";
 import MeinMaterial from "./seiten/MeinMaterial.jsx";
 import UnterrichtMaterial from "./seiten/UnterrichtMaterial.jsx";
@@ -64,12 +68,12 @@ function Bereich() {
   const [ich, setIch] = useState(undefined);
   const [rechte, setRechte] = useState({});
   const laden = async () => {
-    try { const d = await api("/api/ich"); setIch(d); setRechte(await api("/api/rechte")); }
+    try { const d = await api("/api/ich"); setzeSprache(d.person.sprache || d.schule.sprache || geraeteSprache()); setIch(d); setRechte(await api("/api/rechte")); }
     catch (e) { if (e.status === 401) nav(`/s/${kurz}/anmelden`, { replace: true }); else setIch(null); }
   };
   useEffect(() => { laden(); }, [kurz]);
-  if (ich === undefined) return <p className="leise" style={{ padding: 32 }}>Wird geladen …</p>;
-  if (ich === null) return <div className="haupt"><div className="hinweis fehler">Der Server ist gerade nicht erreichbar. Bitte Seite neu laden.</div></div>;
+  if (ich === undefined) return <p className="leise" style={{ padding: 32 }}>{t("Wird geladen …")}</p>;
+  if (ich === null) return <div className="haupt"><div className="hinweis fehler">{t("Der Server ist gerade nicht erreichbar. Bitte Seite neu laden.")}</div></div>;
   if (ich.schule.kurzname !== kurz) return <Navigate to={`/s/${ich.schule.kurzname}/`} replace />;
   if (ich.zweiterFaktor.einrichtenPflicht && !ort.pathname.endsWith("/zweiter-faktor")) return <Navigate to={`/s/${kurz}/zweiter-faktor`} replace />;
 
@@ -298,6 +302,9 @@ export default function App() {
             <Route path="unterricht/:uid/semesterplan" element={<Semesterplan />} />
             <Route path="unterricht/:uid/muendlich" element={<Muendlich />} />
             <Route path="meine-noten" element={<MeineNoten />} />
+            <Route path="feedback" element={<Feedback />} />
+            <Route path="wahlen" element={<Wahlen />} />
+            <Route path="anlaesse" element={<Anlaesse />} />
             <Route path="material" element={<MaterialStart />} />
             <Route path="unterricht/:uid/material" element={<UnterrichtMaterial />} />
             <Route path="unterricht/:uid/lektion" element={<Lektion />} />

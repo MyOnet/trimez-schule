@@ -221,3 +221,17 @@ describe("Schuljahreswechsel", () => {
     expect(aus.status).toBe("ausgetreten");
   });
 });
+
+describe("Sprache der Oberfläche", () => {
+  it("eigene Sprache und Standardsprache der Schule", async () => {
+    expect((await w.send("PATCH", "/api/konto/sprache", keller, { sprache: "fr" })).statusCode).toBe(200);
+    expect((await w.get("/api/ich", keller)).json().person.sprache).toBe("fr");
+    expect((await w.send("PATCH", "/api/konto/sprache", keller, { sprache: "en" })).statusCode).toBe(400);
+    expect((await w.send("PATCH", "/api/schule/sprache", keller, { sprache: "it" })).statusCode).toBe(403);
+    expect((await w.send("PATCH", "/api/schule/sprache", admin, { sprache: "it" })).statusCode).toBe(200);
+    expect((await w.get("/api/schule/seeufer")).json().sprache).toBe("it");
+    await w.send("PATCH", "/api/schule/sprache", admin, { sprache: "de" });
+    await w.send("PATCH", "/api/konto/sprache", keller, { sprache: null });
+    expect((await w.get("/api/ich", keller)).json().person.sprache).toBe(null);
+  });
+});

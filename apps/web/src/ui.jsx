@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { notenStufe, fmtNote } from "@schule/shared";
+import { t as tr, locale } from "./sprache/index.js";
 
 /* ---------- Meldungen ---------- */
 const MeldungCtx = createContext(() => {});
@@ -28,7 +29,7 @@ export function useLaden(pfad, abh = []) {
 
 export function Laden({ zustand, children }) {
   if (zustand.fehler) return <div className="hinweis fehler" role="alert">{zustand.fehler.message}</div>;
-  if (!zustand.daten) return <p className="leise" aria-live="polite">Wird geladen …</p>;
+  if (!zustand.daten) return <p className="leise" aria-live="polite">{tr("Wird geladen …")}</p>;
   return children(zustand.daten);
 }
 
@@ -113,7 +114,7 @@ export const Marke = ({ gross }) => (
     <path d="M11 21V9h5.6a3.9 3.9 0 0 1 0 7.8H11m5.2 0L20.8 21" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </svg>
 );
-export const Wortmarke = () => <span className="wortmarke"><Marke />RESCOOL</span>;
+export const Wortmarke = () => <span className="wortmarke"><Marke />{tr("RESCOOL")}</span>;
 
 /* ---------- Noten-Anzeige ---------- */
 export function Note({ wert, gross, titel }) {
@@ -129,8 +130,8 @@ export function Verteilung({ v }) {
 }
 export const initialen = (p) => `${(p.vorname || "")[0] || ""}${(p.nachname || "")[0] || ""}`.toUpperCase();
 
-export const datumCH = (d) => (d ? new Date(d).toLocaleDateString("de-CH") : "");
-export const zeitCH = (d) => (d ? new Date(d).toLocaleString("de-CH", { dateStyle: "short", timeStyle: "short" }) : "");
+export const datumCH = (d) => (d ? new Date(d).toLocaleDateString(locale()) : "");
+export const zeitCH = (d) => (d ? new Date(d).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : "");
 
 /* ---------- Material ---------- */
 const KURZ = { link: "LINK", text: "TEXT" };
@@ -145,7 +146,7 @@ export function wann(d) {
   if (tage === 0) return "heute"; if (tage === 1) return "gestern"; if (tage === -1) return "morgen";
   if (tage > 1 && tage < 7) return `vor ${tage} Tagen`;
   if (tage < -1 && tage > -7) return `in ${-tage} Tagen`;
-  return t.toLocaleDateString("de-CH", { day: "numeric", month: "short", ...(t.getFullYear() !== jetzt.getFullYear() ? { year: "numeric" } : {}) });
+  return t.toLocaleDateString(locale(), { day: "numeric", month: "short", ...(t.getFullYear() !== jetzt.getFullYear() ? { year: "numeric" } : {}) });
 }
 
 /** Sichere Darstellung von Text mit Zeilenumbrüchen */
@@ -163,7 +164,7 @@ export function DateiKnopf({ text = "Datei hochladen", onDatei, mehrere, accept 
   return <><button type="button" className="knopf" onClick={() => ref.current.click()}><Symbol.hoch />{text}</button>
     <input ref={ref} type="file" hidden multiple={mehrere} accept={accept} onChange={async (e) => { const f = [...e.target.files]; e.target.value = ""; for (const x of f) await onDatei(x); }} /></>;
 }
-export const tagCH = (d) => (d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "short" }) : "");
+export const tagCH = (d) => (d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }) : "");
 /** Für <input type="datetime-local">: ISO → lokale Zeit und zurück */
 export const lokal = (iso) => { if (!iso) return ""; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 export const ausLokal = (v) => (v ? new Date(v).toISOString() : null);
