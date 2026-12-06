@@ -140,3 +140,14 @@ describe("Löschfristen für heikle Angaben (Dezember 2026)", () => {
     expect(leitung.bemerkung).toBe("nur für KLP");
   });
 });
+
+describe("KI-Schalter der Schule", () => {
+  it("Admin sperrt die KI; nur Admins dürfen", async () => {
+    expect((await w.get("/api/verwaltung/datenschutz", admin)).json().ki.erlaubt).toBe(true);
+    expect((await w.send("PUT", "/api/verwaltung/datenschutz/ki", lea, { erlaubt: false })).statusCode).toBe(403);
+    expect((await w.send("PUT", "/api/verwaltung/datenschutz/ki", admin, { erlaubt: false })).json()).toEqual({ erlaubt: false });
+    const [s] = await sql("SELECT einstellungen FROM schule WHERE id = $1", [schule.id]);
+    expect(s.einstellungen.ki).toBe(false);
+    await w.send("PUT", "/api/verwaltung/datenschutz/ki", admin, { erlaubt: true });
+  });
+});

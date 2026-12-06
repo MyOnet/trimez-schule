@@ -55,6 +55,15 @@ export default function Datenschutz() {
     <p className="leise core-tipp">Fällig nach den gespeicherten Fristen: {zusammenfassen(d.vorschau)}. {d.zuletzt ? <>Zuletzt aufgeräumt {new Date(d.zuletzt).toLocaleString("de-CH")}: {zusammenfassen(d.ergebnis)}.</> : "Noch nie aufgeräumt."} Ausgetreten (noch gespeichert): {d.ausgetreten}.</p>
 
     <div className="core-weg">
+      <div className="core-weg-kopf"><b>KI beim Umwandeln von Prüfungen</b></div>
+      <p>Lehrpersonen können eine bestehende Prüfung (Word oder PDF) in Aufgaben umwandeln lassen. Mit KI geht dafür nur der Text der Prüfung an einen KI-Dienst in den USA, nie Daten von Schülerinnen und Schülern. Ohne KI wandelt RESCOOL mit festen Regeln um, alles bleibt in der Schweiz.</p>
+      <label className="check"><input type="checkbox" checked={d.ki.erlaubt} disabled={busy}
+        onChange={async (e) => { setBusy(true); try { await api("/api/verwaltung/datenschutz/ki", { methode: "PUT", daten: { erlaubt: e.target.checked } }); zeige(e.target.checked ? "KI erlaubt" : "KI gesperrt"); z.neu(); } catch (x) { zeige(x.message, true); } setBusy(false); }} />
+        KI für die ganze Schule erlauben</label>
+      {!d.ki.eingerichtet && <p className="leise">Auf diesem Server ist keine KI eingerichtet. Die Einstellung gilt, sobald sie eingerichtet ist.</p>}
+    </div>
+
+    <div className="core-weg">
       <div className="core-weg-kopf"><b>Auskunft über eine Person</b></div>
       <p>Wer wissen will, welche Daten RESCOOL über sie oder ihr Kind speichert, bekommt sie hier als Datei. Jede Person kann ihre eigenen Daten auch selbst unter «Mein Konto» herunterladen.</p>
       <label className="feld">Person suchen<input value={such} onChange={(e) => setSuch(e.target.value)} placeholder="Name, E-Mail oder Nummer" /></label>

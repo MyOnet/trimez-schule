@@ -15,6 +15,11 @@ RESCOOL ist eine Plattform für Unterricht und Schulalltag, kein Archiv. Was rec
 | Änderungsprotokoll | 24 Monate | gelöscht |
 | Nachrichten in PULSE | nie (0) | Schule kann eine Frist setzen |
 | Mitteilungen (Glocke) | 6 Monate | gelöscht |
+| Notfallkontakte und Hinweise zu Lagern | 1 Monat nach Ende des Anlasses | geleert; Teilnahme, Einwilligung und Bezahlung bleiben |
+| Nachteilsausgleich | 6 Monate nach Ablauf der Gültigkeit | gelöscht (ohne Ablaufdatum: bis zum Austritt) |
+| Beobachtungen für die mündliche Note | 12 Monate | gelöscht; die Noten bleiben |
+| Teilnahme am Unterrichtsfeedback | am Tag nach Schluss der Umfrage, fest | gelöscht; die anonymen Antworten bleiben, bis die Lehrperson die Umfrage löscht |
+| Push-Abos | sobald der Push-Dienst das Gerät als ungültig meldet oder die Person Push ausschaltet | gelöscht |
 | Abgelaufene Sitzungen | 1 Tag | gelöscht |
 | Sicherungen | 30 Tage | ältere Sicherungen werden überschrieben bzw. gelöscht |
 | Ganze Schule bei Vertragsende | 60 Tage nach Ende | vollständig, danach Bestätigung |

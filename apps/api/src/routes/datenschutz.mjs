@@ -6,6 +6,7 @@ import { fehler } from "../fehler.mjs";
 import { protokolliere } from "../protokoll.mjs";
 import { pruefe } from "@schule/shared";
 import { id } from "../hilfen.mjs";
+import { kiVerfuegbar } from "../pruefung/umwandeln.mjs";
 
 // Geheimnisse und technische Werte gehören nicht in die Auskunft
 const GEHEIM = /hash|geheim|token|passwort|schluessel_wert|ip_hash/i;
@@ -81,10 +82,13 @@ export default async function routes(app) {
   // Löschfristen
   app.get("/api/verwaltung/datenschutz", geschuetzt(async (req, res, q) => {
     pruefe(req.ctx, "schule.einstellungen");
-    const [s] = await q("SELECT id, datenschutz, datenschutz_zuletzt, datenschutz_ergebnis FROM schule WHERE id = aktuelle_schule()");
+    const [s] = await q("SELECT id, datenschutz, datenschutz_zuletzt, datenschutz_ergebnis, einstellungen FROM schule WHERE id = aktuelle_schule()");
     const [v] = await q("SELECT datenschutz_aufraeumen($1, true) AS v", [s.id]);
     const [a] = await q("SELECT count(*)::int AS n FROM person WHERE status = 'ausgetreten'");
-    return { fristen: s.datenschutz, zuletzt: s.datenschutz_zuletzt, ergebnis: s.datenschutz_ergebnis, vorschau: v.v, ausgetreten: a.n };
+    // KI: auf dem Server eingerichtet (Schlüssel) und von der Schule erlaubt
+    const e = s.einstellungen || {};
+    return { fristen: s.datenschutz, zuletzt: s.datenschutz_zuletzt, ergebnis: s.datenschutz_ergebnis, vorschau: v.v, ausgetreten: a.n,
+      ki: { erlaubt: e.ki !== false, eingerichtet: kiVerfuegbar({}) } };
   }));
   app.patch("/api/verwaltung/datenschutz", geschuetzt(async (req, res, q) => {
     pruefe(req.ctx, "schule.einstellungen");
@@ -99,6 +103,16 @@ export default async function routes(app) {
     await q("UPDATE schule SET datenschutz = $1 WHERE id = aktuelle_schule()", [neu]);
     await protokolliere(q, req, "datenschutz.fristen", "schule", null, s.datenschutz, neu);
     return { fristen: neu };
+  }));
+  // KI-Funktion (Prüfung aus Word/PDF umwandeln) für die ganze Schule erlauben oder sperren
+  app.put("/api/verwaltung/datenschutz/ki", geschuetzt(async (req, res, q) => {
+    pruefe(req.ctx, "schule.einstellungen");
+    const erlaubt = !!(req.body && req.body.erlaubt);
+    const [s] = await q("SELECT einstellungen FROM schule WHERE id = aktuelle_schule()");
+    const neu = { ...(s.einstellungen || {}), ki: erlaubt };
+    await q("UPDATE schule SET einstellungen = $1 WHERE id = aktuelle_schule()", [neu]);
+    await protokolliere(q, req, "datenschutz.ki", "schule", null, { ki: (s.einstellungen || {}).ki !== false }, { ki: erlaubt });
+    return { erlaubt };
   }));
   app.post("/api/verwaltung/datenschutz/aufraeumen", geschuetzt(async (req, res, q) => {
     pruefe(req.ctx, "schule.einstellungen");
